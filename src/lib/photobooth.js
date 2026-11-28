@@ -1,12 +1,28 @@
 import { normalizeCssColor } from "./paperColor.js";
+import { customFrameRegistry } from "./customFrameRegistry.js";
 
-export const frames = [
+const builtInFrames = [
   { id: "cream", name: "Sunday paper", bg: "#f3eadb", ink: "#5b4036", accent: "#a44c4d" },
   { id: "rose", name: "Rosy hours", bg: "#e9c9c7", ink: "#603b40", accent: "#a65c64" },
   { id: "noir", name: "After hours", bg: "#292323", ink: "#f4e8d8", accent: "#c68b79" },
   { id: "red", name: "Cherry club", bg: "#791f2b", ink: "#f7e9d8", accent: "#e4b7a8" },
   { id: "blue", name: "Blue hour", bg: "#d9e0df", ink: "#394d50", accent: "#789596" },
   { id: "butter", name: "Butter note", bg: "#eee2b9", ink: "#65513a", accent: "#ad7952" },
+];
+
+export const frames = [
+  ...builtInFrames,
+  ...customFrameRegistry.map((frame) => ({
+    id: "my-frame-" + frame.id,
+    name: frame.name,
+    bg: "#f3eadb",
+    ink: "#5b4036",
+    accent: "#a44c4d",
+    isCustom: true,
+    category: frame.category || "My Frames",
+    overlayPath: frame.pngPath,
+    thumbnailPath: frame.thumbnailPath || frame.pngPath,
+  })),
 ];
 
 export const filters = [
@@ -322,12 +338,18 @@ export function calculateStripLayout({
   const imageScale = clamp(photoScale, 70, 100, 100) / 100;
   const count = normalizePhotoCount(photoCount);
   const lineCount = Math.round(clamp(captionLineCount, 1, 6, 1));
-  const defaultFrameWidth = orientation === "vertical" ? 564 : 390;
-  const defaultFrameHeight = orientation === "vertical" ? 390 : 270;
+  const defaultFrameWidth = orientation === "vertical" ? 564 : 506;
+  const defaultFrameHeight = orientation === "vertical" ? 390 : 350;
   const requestedFrameWidth = clamp(photoWidth, 240, 700, defaultFrameWidth);
   const requestedFrameHeight = clamp(photoHeight, 160, 520, defaultFrameHeight);
-  const frameWidth = Math.min(Math.round(requestedFrameWidth * sizeScale), Math.max(1, shortEdge - 2 * pad));
-  const frameHeight = Math.min(Math.round(requestedFrameHeight * sizeScale), Math.max(1, shortEdge - 2 * pad));
+  const maxSlotEdge = Math.max(1, shortEdge - 2 * pad);
+  const slotScale = Math.min(
+    1,
+    maxSlotEdge / Math.max(1, Math.round(requestedFrameWidth * sizeScale)),
+    maxSlotEdge / Math.max(1, Math.round(requestedFrameHeight * sizeScale)),
+  );
+  const frameWidth = Math.round(requestedFrameWidth * sizeScale * slotScale);
+  const frameHeight = Math.round(requestedFrameHeight * sizeScale * slotScale);
   const photoSlots = [];
   let width;
   let height;
@@ -398,6 +420,30 @@ export function loadPhotoImage(src) {
     image.onerror = () => reject(new Error("A photo could not be loaded for the strip."));
     image.src = src;
   });
+}
+
+export function drawFrameOverlay(ctx, image, target) {
+  const imageWidth = Number(image.naturalWidth || image.width);
+  const imageHeight = Number(image.naturalHeight || image.height);
+  if (
+    !Number.isFinite(imageWidth) ||
+    !Number.isFinite(imageHeight) ||
+    imageWidth <= 0 ||
+    imageHeight <= 0
+  ) {
+    throw new Error("The selected custom frame PNG has invalid dimensions.");
+  }
+
+  const scale = Math.min(target.width / imageWidth, target.height / imageHeight);
+  const width = imageWidth * scale;
+  const height = imageHeight * scale;
+  ctx.drawImage(
+    image,
+    target.x + (target.width - width) / 2,
+    target.y + (target.height - height) / 2,
+    width,
+    height,
+  );
 }
 
 function wrapText(ctx, text, maxWidth) {
@@ -562,7 +608,14 @@ export async function renderPhotoStrip({
   });
   const dimensions = calculateExportDimensions(layout, config.exportScale);
   const smoothing = EXPORT_QUALITIES.has(config.exportQuality) ? config.exportQuality : "high";
-  const images = await Promise.all(photos.map((photo) => loadPhotoImage(photo.original)));
+  const [images, overlayImage] = await Promise.all([
+    Promise.all(photos.map((photo) => loadPhotoImage(photo.original))),
+    frame.overlayPath
+      ? loadPhotoImage(frame.overlayPath).catch(() => {
+          throw new Error("The selected custom frame PNG could not be loaded.");
+        })
+      : Promise.resolve(null),
+  ]);
   const canvas = document.createElement("canvas");
 
   try {
@@ -628,6 +681,14 @@ export async function renderPhotoStrip({
           ctx.lineWidth = layout.sizeScale;
           ctx.strokeRect(photoX + 2 * layout.sizeScale, photoY + 2 * layout.sizeScale, photoWidth - 4 * layout.sizeScale, photoHeight - 4 * layout.sizeScale);
         }
+      }
+      if (overlayImage) {
+        drawFrameOverlay(ctx, overlayImage, {
+          x: photoX,
+          y: photoY,
+          width: photoWidth,
+          height: photoHeight,
+        });
       }
     });
 

@@ -61,11 +61,18 @@ test("camera opens in a closable popup while keeping one mounted video element",
 
 test("paper swatches stay square and frame selection uses one outer card", () => {
   const customization = read("src/components/PhotoCustomizationPage.jsx");
+  const togetherCustomization = read("src/components/together/TogetherCustomization.jsx");
+  const framePicker = read("src/components/FramePicker.jsx");
   const paperSettings = read("src/components/FramePaperSettings.jsx");
   const styles = read("src/styles/photobooth.css");
 
-  assert.match(customization, /className="swatch" aria-hidden="true" \/>/);
-  assert.match(customization, /className="frame-selected-mark"/);
+  assert.match(customization, /<FramePicker/);
+  assert.match(togetherCustomization, /<FramePicker/);
+  assert.match(framePicker, /className="swatch" aria-hidden="true" \/>/);
+  assert.match(framePicker, /MY FRAMES/);
+  assert.match(framePicker, /Your frames are coming soon!/);
+  assert.match(framePicker, /Custom frames made by ThePhoto&apos;s\./);
+  assert.match(framePicker, /customFrames\.map/);
   assert.match(paperSettings, /className="paper-color-swatch"/);
   assert.match(paperSettings, /aria-pressed=\{isSelected\}/);
   assert.match(styles, /\.app-shell \.swatch \{[^}]*width: 18px; height: 24px; display: block; border: 0;[^}]*box-shadow: none/);

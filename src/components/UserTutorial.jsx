@@ -14,13 +14,13 @@ const tutorialSteps = [
   {
     title: "Welcome to ThePhoto's.",
     description:
-      "A little retro photo studio for keeping four moments, or however many you choose, close.",
+      "A little retro photo studio for keeping your moments, or however many you choose, close.",
     icon: Sparkles,
   },
   {
     title: "Choose Your Photo Session.",
     description:
-      "Choose one to four photos before opening the camera. Your selection locks once the capture session begins.",
+      "Choose 1 or 4 photos before opening the camera. Your selection locks once the capture session begins.",
     icon: Images,
   },
   {

@@ -8,6 +8,7 @@ import {
   RotateCcw,
   X,
 } from "lucide-react";
+import FramePicker from "./FramePicker.jsx";
 import FramePaperSettings from "./FramePaperSettings.jsx";
 import GlobalFilterControls from "./GlobalFilterControls.jsx";
 import PhotoEditor from "./PhotoEditor.jsx";
@@ -86,11 +87,11 @@ export default function PhotoCustomizationPage({
 
     document.body.style.overflow = "hidden";
     window.addEventListener("keydown", handleKeyDown);
-    photoPreviewCloseRef.current?.focus();
+    photoPreviewCloseRef.current?.focus({ preventScroll: true });
     return () => {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", handleKeyDown);
-      viewPhotoButtonRef.current?.focus();
+      viewPhotoButtonRef.current?.focus({ preventScroll: true });
     };
   }, [photoPreviewOpen]);
 
@@ -153,28 +154,12 @@ export default function PhotoCustomizationPage({
             <h2 id="frame-picker-title" className="panel-title">
               Pick your paper
             </h2>
-            <div className="frame-options" role="group" aria-label="Photo strip frame">
-              {frames.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  aria-pressed={frame.id === item.id}
-                  onClick={() => onFrameChange(item)}
-                  className={
-                    "frame-option " + (frame.id === item.id ? "selected" : "")
-                  }
-                  style={{ "--swatch": item.bg, "--ink": item.ink }}
-                >
-                  <span className="swatch" aria-hidden="true" />
-                  <span>{item.name}</span>
-                  {frame.id === item.id && (
-                    <span className="frame-selected-mark" aria-hidden="true">
-                      ✓
-                    </span>
-                  )}
-                </button>
-              ))}
-            </div>
+            <FramePicker
+              frames={frames}
+              selectedFrame={frame}
+              onChange={onFrameChange}
+              label="Photo strip frame"
+            />
           </section>
 
           <section aria-labelledby="filter-picker-title">
@@ -404,11 +389,11 @@ export default function PhotoCustomizationPage({
           globalFilter={globalFilter}
           slotWidth={
             stripConfig.photoWidth ??
-            (stripConfig.layout === "vertical" ? 564 : 390)
+            (stripConfig.layout === "vertical" ? 564 : 506)
           }
           slotHeight={
             stripConfig.photoHeight ??
-            (stripConfig.layout === "vertical" ? 390 : 270)
+            (stripConfig.layout === "vertical" ? 390 : 350)
           }
           onSelect={onPhotoSelect}
           onChange={onPhotoEdit}

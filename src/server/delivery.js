@@ -1,30 +1,40 @@
-import { createHash } from "node:crypto";
-import { Ratelimit } from "@upstash/ratelimit";
-import { Redis } from "@upstash/redis";
 import {
   normalizeEmailAddress,
   normalizeWhatsAppNumber,
-} from "../../src/lib/deliveryValidation.js";
+} from "../lib/deliveryValidation.js";
+import {
+  ApiError,
+  applyApiSecurityHeaders,
+  assertSameOriginRequest,
+  enforceUpstashRateLimit,
+  sendApiJson,
+} from "./security.js";
 
 export const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+const MIN_PNG_BYTES = 24;
 
-export class DeliveryError extends Error {
+export class DeliveryError extends ApiError {
   constructor(status, message) {
-    super(message);
+    super(status, message, "DELIVERY_ERROR");
     this.name = "DeliveryError";
-    this.status = status;
   }
 }
 
 export function sendJson(res, status, payload) {
-  res.setHeader("Content-Type", "application/json; charset=utf-8");
-  res.setHeader("Cache-Control", "no-store");
-  res.status(status).json(payload);
+  return sendApiJson(res, status, payload);
 }
 
 export function rejectPhotoDelivery() {
   throw new DeliveryError(410, "Photo delivery is disabled for this release.");
+}
+
+export function assertDeliveryOrigin(req, env = process.env) {
+  try {
+    assertSameOriginRequest(req, env);
+  } catch (error) {
+    throw new DeliveryError(error.status || 403, error.message);
+  }
 }
 
 export function validateWhatsAppRecipient(value) {
@@ -43,72 +53,29 @@ export function validateEmailRecipient(value) {
   return recipient;
 }
 
-function getClientIp(req) {
-  const forwardedFor = req.headers?.["x-forwarded-for"];
-  const forwardedValues = Array.isArray(forwardedFor)
-    ? forwardedFor
-    : typeof forwardedFor === "string"
-      ? forwardedFor.split(",")
-      : [];
-  const forwardedIp = forwardedValues
-    .map((value) => value.trim())
-    .filter(Boolean)
-    .pop();
-  const realIp = req.headers?.["x-real-ip"];
-  const socketIp = req.socket?.remoteAddress;
-  return forwardedIp || (typeof realIp === "string" ? realIp.trim() : "") || socketIp;
-}
-
-let cachedLimiter;
-let cachedRedisUrl;
-let cachedRedisToken;
-
-async function checkDeliveryRateLimit(req, env) {
-  const redisUrl = env.UPSTASH_REDIS_REST_URL;
-  const redisToken = env.UPSTASH_REDIS_REST_TOKEN;
-  if (!redisUrl || !redisToken) {
-    throw new DeliveryError(
-      503,
-      "Secure photo delivery is not configured yet. Please try again later.",
-    );
-  }
-
-  const clientIp = getClientIp(req);
-  if (!clientIp) {
-    throw new DeliveryError(
-      503,
-      "Secure photo delivery is temporarily unavailable. Please try again later.",
-    );
-  }
-
-  if (
-    !cachedLimiter ||
-    cachedRedisUrl !== redisUrl ||
-    cachedRedisToken !== redisToken
-  ) {
-    cachedRedisUrl = redisUrl;
-    cachedRedisToken = redisToken;
-    cachedLimiter = new Ratelimit({
-      redis: new Redis({ url: redisUrl, token: redisToken }),
-      limiter: Ratelimit.slidingWindow(5, "1 m"),
-      analytics: false,
-      prefix: "thephotos:delivery",
-    });
-  }
-
-  const identifier = createHash("sha256").update(clientIp).digest("hex");
-  try {
-    return await cachedLimiter.limit(identifier);
-  } catch {
-    throw new DeliveryError(
-      503,
-      "Secure photo delivery is temporarily unavailable. Please try again later.",
-    );
-  }
-}
-
 export async function enforceDeliveryRateLimit(req, env = process.env) {
-  return checkDeliveryRateLimit(req, env);
+  try {
+    return await enforceUpstashRateLimit(req, {
+      env,
+      prefix: "thephotos:delivery",
+      requests: 5,
+      window: "1 m",
+      failClosed: true,
+    });
+  } catch (error) {
+    if (error instanceof ApiError) {
+      throw new DeliveryError(
+        error.status,
+        error.status === 503
+          ? "Secure photo delivery is not configured yet. Please try again later."
+          : error.message,
+      );
+    }
+    throw new DeliveryError(
+      503,
+      "Secure photo delivery is temporarily unavailable. Please try again later.",
+    );
+  }
 }
 
 export async function readPngBody(req) {
@@ -159,8 +126,9 @@ export async function readPngBody(req) {
     );
   }
   if (
-    image.length < PNG_SIGNATURE.length ||
-    !image.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)
+    image.length < MIN_PNG_BYTES ||
+    !image.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE) ||
+    image.subarray(12, 16).toString("ascii") !== "IHDR"
   ) {
     throw new DeliveryError(400, "The uploaded file is not a valid PNG.");
   }
@@ -177,7 +145,8 @@ export function getRecipientHeader(req) {
 }
 
 export function handleDeliveryError(res, error, providerName) {
-  if (error instanceof DeliveryError) {
+  applyApiSecurityHeaders(res);
+  if (error instanceof ApiError) {
     if (error.status === 429 && error.reset) {
       res.setHeader(
         "Retry-After",

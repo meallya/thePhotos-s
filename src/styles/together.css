@@ -1,0 +1,417 @@
+.mode-switcher {
+  display: inline-flex;
+  border: 1px solid #cdb8a4;
+  background: #f5ecdf;
+}
+
+.mode-switcher button {
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 0;
+  background: transparent;
+  color: #785d52;
+  font: 8px 'DM Mono', monospace;
+  letter-spacing: .07em;
+  cursor: pointer;
+}
+
+.mode-switcher button.is-active {
+  background: #762530;
+  color: #f8e9d8;
+}
+
+.mode-switcher button:focus-visible {
+  outline: 2px solid #a34e50;
+  outline-offset: 2px;
+}
+
+.together-lobby,
+.together-booth {
+  position: relative;
+  z-index: 3;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: clamp(24px, 4vw, 44px) 5.5% 56px;
+}
+
+.together-hero-card {
+  padding: clamp(22px, 3.6vw, 38px);
+  border: 1px solid #d5c4b0;
+  background: linear-gradient(120deg, #f3e8d9, #e9d8c6);
+  box-shadow: 5px 7px 0 rgba(91, 51, 43, .07);
+}
+
+.together-hero-card h1 {
+  margin: 8px 0 14px;
+  color: #4b302c;
+  font: 500 clamp(34px, 5vw, 56px)/1.05 'Playfair Display', serif;
+  letter-spacing: -.03em;
+}
+
+.together-hero-card h1 em {
+  color: #9a4b4d;
+}
+
+.together-lead {
+  max-width: 600px;
+  margin: 0;
+  color: #70554a;
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.together-privacy-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.together-privacy-pills span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid #cdb8a4;
+  background: #faf3e9;
+  color: #6b4c42;
+  font: 10px 'DM Mono', monospace;
+}
+
+.together-lobby-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  margin-top: 22px;
+}
+
+.together-card {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  padding: clamp(18px, 3vw, 28px);
+  border: 1px solid #d5c4b0;
+  background: #f5ecdf;
+  box-shadow: 4px 5px 0 rgba(91, 51, 43, .07);
+}
+
+.together-card .panel-title {
+  margin: 0;
+}
+
+.together-field {
+  display: grid;
+  gap: 6px;
+  color: #70554a;
+  font: 12px 'DM Sans', sans-serif;
+}
+
+.together-field input,
+.together-field select {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 11px;
+  border: 1px solid #cdb8a4;
+  background: #fbf5ec;
+  color: #4b302c;
+  font: 14px 'DM Sans', sans-serif;
+}
+
+.together-card .primary-button,
+.together-card .secondary-button {
+  min-height: 46px;
+  margin: 4px 0 0;
+}
+
+.together-booth-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.together-booth-header .panel-title {
+  margin: 4px 0 0;
+}
+
+.together-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.together-copy-btn {
+  width: auto;
+  min-height: 40px;
+  padding: 8px 14px;
+  margin: 0;
+}
+
+.together-end-btn {
+  color: #9c343b;
+}
+
+.together-status-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border: 1px solid #d5c4b0;
+  background: #f5ecdf;
+}
+
+.together-call-badge {
+  color: #806458;
+  font: 10px 'DM Mono', monospace;
+  letter-spacing: .05em;
+}
+
+.together-video-stage {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.together-video-card {
+  padding: 12px;
+  border: 1px solid #d5c4b0;
+  background: #f5ecdf;
+  box-shadow: 4px 5px 0 rgba(91, 51, 43, .06);
+}
+
+.together-video-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  color: #72554a;
+  font: 10px 'DM Mono', monospace;
+}
+
+.together-video-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border: 1px solid #cdb8a4;
+  background: #1d181a;
+}
+
+.together-video-el {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+}
+
+.together-video-el.is-front {
+  transform: scaleX(-1);
+}
+
+.together-video-el.is-rear,
+.together-video-el.is-remote {
+  transform: scaleX(1);
+}
+
+.together-video-el.is-on {
+  opacity: 1;
+}
+
+.together-video-placeholder {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 10px;
+  padding: 16px;
+  color: #e6d6c6;
+  text-align: center;
+  font: 13px/1.4 'DM Sans', sans-serif;
+}
+
+.together-enable-cam-btn {
+  width: auto;
+  min-height: 42px;
+  padding: 8px 16px;
+  margin: 0;
+}
+
+.together-countdown-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  background: rgba(23, 18, 20, .32);
+  color: #fff8ed;
+  font: italic clamp(36px, 7vw, 64px)/1 'Playfair Display', serif;
+  text-shadow: 0 3px 16px #000;
+}
+
+.together-partner-badges {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 3;
+  display: flex;
+  gap: 6px;
+}
+
+.together-partner-badges span {
+  padding: 3px 6px;
+  background: rgba(23, 18, 20, .74);
+  color: #f6e9d8;
+  font: 9px 'DM Mono', monospace;
+}
+
+.together-controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.together-controls-bar .secondary-button {
+  width: auto;
+  flex: 1 1 130px;
+  min-height: 44px;
+  margin: 0;
+  padding: 10px 12px;
+}
+
+.together-controls-bar .is-ready-active {
+  background: #788353;
+  border-color: #788353;
+  color: #fff9ef;
+}
+
+.together-session-actions {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.together-session-actions .primary-button,
+.together-session-actions .secondary-button {
+  min-height: 48px;
+  margin: 0;
+}
+
+.together-guest-wait {
+  padding: 13px 16px;
+  border: 1px solid #d5c4b0;
+  background: #f5ecdf;
+  color: #70554a;
+  text-align: center;
+  font: 12px 'DM Mono', monospace;
+}
+
+.together-moments-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.together-moment-card {
+  padding: 10px;
+  border: 1px solid #d5c4b0;
+  background: #f5ecdf;
+}
+
+.together-moment-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  color: #7b5f52;
+  font: 10px 'DM Mono', monospace;
+}
+
+.together-moment-head .text-button {
+  min-height: 28px;
+  padding: 2px 6px;
+}
+
+.together-moment-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.together-moment-thumb {
+  aspect-ratio: 4 / 3;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid #cdb8a4;
+  background: #e8dac9;
+  color: #8a7266;
+  font: 10px 'DM Mono', monospace;
+}
+
+.together-moment-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.together-error {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border-left: 3px solid #9c343b;
+  background: #f7e9e2;
+}
+
+.together-notice {
+  margin: 10px 0;
+}
+
+.together-layout-controls {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.together-layout-controls fieldset {
+  margin: 0;
+  padding: 10px;
+  border: 1px solid #d3c1ae;
+}
+
+.together-layout-controls legend {
+  padding: 0 4px;
+  color: #856a5d;
+  font: 10px 'DM Mono', monospace;
+}
+
+.together-customization .final-strip-preview .photo-strip-preview.is-vertical {
+  width: min(320px, 100%);
+}
+
+@media (max-width: 780px) {
+  .together-lobby-grid,
+  .together-video-stage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 650px) {
+  .mode-switcher button {
+    min-height: 31px;
+    padding: 5px 7px;
+    font-size: 7px;
+  }
+  .together-lobby,
+  .together-booth {
+    padding: 20px 5% 42px;
+  }
+}

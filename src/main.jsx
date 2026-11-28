@@ -5,4 +5,5 @@ import './styles.css';
 import './styles/photobooth.css';
 import './styles/retroCamera.css';
 import './styles/vinylPlayer.css';
+import './styles/together.css';
 createRoot(document.getElementById('root')).render(<React.StrictMode><App /></React.StrictMode>);
