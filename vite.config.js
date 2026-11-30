@@ -81,6 +81,10 @@ export default defineConfig(({ mode }) => {
     'TURN_SHARED_SECRET',
     'TURN_USERNAME',
     'TURN_CREDENTIAL',
+    'GOOGLE_SERVICE_ACCOUNT_EMAIL',
+    'GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY',
+    'GOOGLE_SHEETS_SPREADSHEET_ID',
+    'TOGETHER_INVITATION_HMAC_SECRET',
   ];
 
   for (const key of serverEnvironmentKeys) {

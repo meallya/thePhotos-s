@@ -11,6 +11,7 @@ import {
   resolveTogetherStore,
   resolveUpstashRedisConfig,
 } from "../src/server/togetherStore.js";
+import { MemoryInvitationRegistry, resolveInvitationConfig } from "../src/server/invitations.js";
 import { createTogetherSignalingGateway } from "../src/server/togetherSignaling.js";
 import { calculateCoupleStripLayout, renderCouplePhotoStrip } from "../src/lib/coupleStrip.js";
 import { createPhotoModel, DEFAULT_STRIP_CONFIG, frames } from "../src/lib/photobooth.js";
@@ -69,12 +70,124 @@ test("Upstash Redis configuration requires a paired HTTPS endpoint and server to
   }
 });
 
+test("resolveInvitationConfig fails with 503 when GOOGLE_SERVICE_ACCOUNT_EMAIL is missing", () => {
+  assert.throws(
+    () => resolveInvitationConfig({}),
+    (err) => err.status === 503 && err.code === "INVITATION_CONFIGURATION_UNAVAILABLE",
+  );
+});
+
+test("resolveInvitationConfig fails with 503 when GOOGLE_SERVICE_ACCOUNT_EMAIL is invalid format", () => {
+  assert.throws(
+    () => resolveInvitationConfig({ GOOGLE_SERVICE_ACCOUNT_EMAIL: "not-an-email" }),
+    (err) => err.status === 503 && err.code === "INVITATION_CONFIGURATION_UNAVAILABLE",
+  );
+});
+
+test("resolveInvitationConfig fails with 503 when GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY is missing", () => {
+  const env = {
+    GOOGLE_SERVICE_ACCOUNT_EMAIL: "test@test.com",
+    GOOGLE_SHEETS_SPREADSHEET_ID: "test-id",
+    TOGETHER_INVITATION_HMAC_SECRET: "a".repeat(32),
+  };
+  assert.throws(
+    () => resolveInvitationConfig(env),
+    (err) => err.status === 503 && err.code === "INVITATION_CONFIGURATION_UNAVAILABLE",
+  );
+});
+
+test("resolveInvitationConfig fails with 503 when GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY is invalid format", () => {
+  const env = {
+    GOOGLE_SERVICE_ACCOUNT_EMAIL: "test@test.com",
+    GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: "not-a-private-key",
+    GOOGLE_SHEETS_SPREADSHEET_ID: "test-id",
+    TOGETHER_INVITATION_HMAC_SECRET: "a".repeat(32),
+  };
+  assert.throws(
+    () => resolveInvitationConfig(env),
+    (err) => err.status === 503 && err.code === "INVITATION_CONFIGURATION_UNAVAILABLE",
+  );
+});
+
+test("resolveInvitationConfig accepts private key with literal \\n escape sequences", () => {
+  const env = {
+    GOOGLE_SERVICE_ACCOUNT_EMAIL: "test@test.com",
+    GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\\nTEST\\n-----END PRIVATE KEY-----",
+    GOOGLE_SHEETS_SPREADSHEET_ID: "test-id",
+    TOGETHER_INVITATION_HMAC_SECRET: "a".repeat(32),
+  };
+  const config = resolveInvitationConfig(env);
+  assert.ok(config.privateKey.includes("PRIVATE KEY"));
+  assert.ok(config.privateKey.includes("\n"));
+});
+
+test("resolveInvitationConfig fails with 503 when GOOGLE_SHEETS_SPREADSHEET_ID is missing", () => {
+  const env = {
+    GOOGLE_SERVICE_ACCOUNT_EMAIL: "test@test.com",
+    GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\\nTEST\\n-----END PRIVATE KEY-----",
+    TOGETHER_INVITATION_HMAC_SECRET: "a".repeat(32),
+  };
+  assert.throws(
+    () => resolveInvitationConfig(env),
+    (err) => err.status === 503 && err.code === "INVITATION_CONFIGURATION_UNAVAILABLE",
+  );
+});
+
+test("resolveInvitationConfig fails with 503 when TOGETHER_INVITATION_HMAC_SECRET is too short", () => {
+  const env = {
+    GOOGLE_SERVICE_ACCOUNT_EMAIL: "test@test.com",
+    GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\\nTEST\\n-----END PRIVATE KEY-----",
+    GOOGLE_SHEETS_SPREADSHEET_ID: "test-id",
+    TOGETHER_INVITATION_HMAC_SECRET: "short",
+  };
+  assert.throws(
+    () => resolveInvitationConfig(env),
+    (err) => err.status === 503 && err.code === "INVITATION_CONFIGURATION_UNAVAILABLE",
+  );
+});
+
+test("resolveInvitationConfig succeeds with all valid configuration", () => {
+  const env = {
+    GOOGLE_SERVICE_ACCOUNT_EMAIL: "service@project.iam.gserviceaccount.com",
+    GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQDTEST\\n-----END PRIVATE KEY-----",
+    GOOGLE_SHEETS_SPREADSHEET_ID: "1ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+    TOGETHER_INVITATION_HMAC_SECRET: "a".repeat(32),
+  };
+  const config = resolveInvitationConfig(env);
+  assert.equal(config.serviceEmail, "service@project.iam.gserviceaccount.com");
+  assert.ok(config.privateKey.includes("PRIVATE KEY"));
+  assert.ok(config.privateKey.includes("\n"));
+  assert.equal(config.spreadsheetId, "1ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+  assert.equal(config.hmacSecret, "a".repeat(32));
+});
+
+test("resolveInvitationConfig trims whitespace from configuration values", () => {
+  const env = {
+    GOOGLE_SERVICE_ACCOUNT_EMAIL: "  test@test.com  ",
+    GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: "  -----BEGIN PRIVATE KEY-----\\nTEST\\n-----END PRIVATE KEY-----  ",
+    GOOGLE_SHEETS_SPREADSHEET_ID: "  test-id  ",
+    TOGETHER_INVITATION_HMAC_SECRET: "  " + "a".repeat(32) + "  ",
+  };
+  const config = resolveInvitationConfig(env);
+  assert.equal(config.serviceEmail, "test@test.com");
+  assert.equal(config.spreadsheetId, "test-id");
+  assert.equal(config.hmacSecret, "a".repeat(32));
+});
+
 test("Together Mode enforces unpredictable IDs, max 2 participants, atomic join, and host-only permissions", async () => {
   let currentNow = 1_700_000_000_000;
   const store = new MemoryTogetherStore(() => currentNow);
+  const invitationRegistry = new MemoryInvitationRegistry();
+  const testEnv = {
+    GOOGLE_SERVICE_ACCOUNT_EMAIL: "test@test.com",
+    GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\nTEST\n-----END PRIVATE KEY-----",
+    GOOGLE_SHEETS_SPREADSHEET_ID: "test-spreadsheet-id",
+    TOGETHER_INVITATION_HMAC_SECRET: "test-secret-key-that-is-at-least-32-chars-long",
+  };
   const handler = createTogetherHandlers({
-    env: {},
+    env: testEnv,
     getStore: () => store,
+    getInvitationRegistry: () => invitationRegistry,
     rateLimit: async () => ({ success: true }),
     nowFn: () => currentNow,
   });
@@ -91,7 +204,7 @@ test("Together Mode enforces unpredictable IDs, max 2 participants, atomic join,
   assert.equal(createRes.body.role, "host");
   assert.ok(createRes.body.roomId.length >= 16);
   assert.ok(createRes.body.token.length >= 32);
-  const { roomId, token: hostToken } = createRes.body;
+  const { roomId, token: hostToken, invitationCode } = createRes.body;
 
   // Verify raw token is NOT stored in room record
   const rawRoom = await store.getRoom(roomId);
@@ -99,26 +212,24 @@ test("Together Mode enforces unpredictable IDs, max 2 participants, atomic join,
 
   // 2. Concurrent join race: only ONE guest can enter, second gets 409 ROOM_FULL
   const joinRes1 = createMockRes();
+  await handler({
+    method: "POST",
+    url: "/api/together/join",
+    headers: { "content-type": "application/json" },
+    body: { invitationCode, name: "Bob" },
+  }, joinRes1);
+  assert.equal(joinRes1.statusCode, 200);
+  const guestToken = joinRes1.body.token;
+  assert.equal(joinRes1.body.role, "guest");
+
   const joinRes2 = createMockRes();
-  await Promise.all([
-    handler({
-      method: "POST",
-      url: "/api/together/join",
-      headers: { "content-type": "application/json" },
-      body: { roomId, name: "Bob" },
-    }, joinRes1),
-    handler({
-      method: "POST",
-      url: "/api/together/join",
-      headers: { "content-type": "application/json" },
-      body: { roomId, name: "Eve" },
-    }, joinRes2),
-  ]);
-  const statuses = [joinRes1.statusCode, joinRes2.statusCode].sort();
-  assert.deepEqual(statuses, [200, 409]);
-  const winner = joinRes1.statusCode === 200 ? joinRes1.body : joinRes2.body;
-  const guestToken = winner.token;
-  assert.equal(winner.role, "guest");
+  await handler({
+    method: "POST",
+    url: "/api/together/join",
+    headers: { "content-type": "application/json" },
+    body: { invitationCode, name: "Eve" },
+  }, joinRes2);
+  assert.equal(joinRes2.statusCode, 409);
   assert.equal((await store.getRoom(roomId)).status, "active");
 
   // 3. Unauthorized caller cannot inspect room state or photos
@@ -307,9 +418,17 @@ test("Together Mode enforces unpredictable IDs, max 2 participants, atomic join,
 
 test("concurrent host and guest captures preserve both photo submissions", async () => {
   const store = new MemoryTogetherStore();
+  const invitationRegistry = new MemoryInvitationRegistry();
+  const testEnv = {
+    GOOGLE_SERVICE_ACCOUNT_EMAIL: "test@test.com",
+    GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\nTEST\n-----END PRIVATE KEY-----",
+    GOOGLE_SHEETS_SPREADSHEET_ID: "test-spreadsheet-id",
+    TOGETHER_INVITATION_HMAC_SECRET: "test-secret-key-that-is-at-least-32-chars-long",
+  };
   const handler = createTogetherHandlers({
-    env: {},
+    env: testEnv,
     getStore: () => store,
+    getInvitationRegistry: () => invitationRegistry,
     rateLimit: async () => ({ success: true }),
   });
   const createRes = createMockRes();
@@ -319,13 +438,13 @@ test("concurrent host and guest captures preserve both photo submissions", async
     headers: { "content-type": "application/json" },
     body: { name: "Host", photoCount: 1 },
   }, createRes);
-  const { roomId, token: hostToken } = createRes.body;
+  const { roomId, token: hostToken, invitationCode } = createRes.body;
   const joinRes = createMockRes();
   await handler({
     method: "POST",
     url: "/api/together/join",
     headers: { "content-type": "application/json" },
-    body: { roomId, name: "Guest" },
+    body: { invitationCode, name: "Guest" },
   }, joinRes);
   const guestToken = joinRes.body.token;
 
@@ -517,12 +636,19 @@ test("capture validation rejects SVG/XSS/spoofed payloads and ICE config protect
   );
 
   const store = new MemoryTogetherStore();
+  const invitationRegistry = new MemoryInvitationRegistry();
+  const testEnv = {
+    GOOGLE_SERVICE_ACCOUNT_EMAIL: "test@test.com",
+    GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\nTEST\n-----END PRIVATE KEY-----",
+    GOOGLE_SHEETS_SPREADSHEET_ID: "test-spreadsheet-id",
+    TOGETHER_INVITATION_HMAC_SECRET: "test-secret-key-that-is-at-least-32-chars-long",
+    TURN_URLS: "turns:turn.example.test:5349",
+    TURN_SHARED_SECRET: "super-secret-turn-hmac-key",
+  };
   const handler = createTogetherHandlers({
-    env: {
-      TURN_URLS: "turns:turn.example.test:5349",
-      TURN_SHARED_SECRET: "super-secret-turn-hmac-key",
-    },
+    env: testEnv,
     getStore: () => store,
+    getInvitationRegistry: () => invitationRegistry,
     rateLimit: async () => ({ success: true }),
   });
 

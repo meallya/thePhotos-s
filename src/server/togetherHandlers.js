@@ -312,21 +312,21 @@ export function createTogetherHandlers({
       error.reset = result.reset;
       throw error;
     }
+  }
 
-    async function synchronizeInvitationStatus(room, store, registry) {
-      if (!room?.invitationSheetSyncPending || !room.invitationHash) return;
-      try {
-        await registry.updateStatus(room.invitationHash, "claimed");
-        const result = await store.completeInvitationSync(room.roomId);
-        if (!result.ok && result.reason !== "NOT_FOUND") {
-          throw new ApiError(503, "Invitation status could not be synchronized.", "INVITATION_SYNC_PENDING");
-        }
-      } catch (error) {
-        console.error(
-          "Together invitation status synchronization remains pending.",
-          error?.code || "INVITATION_SYNC_PENDING",
-        );
+  async function synchronizeInvitationStatus(room, store, registry) {
+    if (!room?.invitationSheetSyncPending || !room.invitationHash) return;
+    try {
+      await registry.updateStatus(room.invitationHash, "claimed");
+      const result = await store.completeInvitationSync(room.roomId);
+      if (!result.ok && result.reason !== "NOT_FOUND") {
+        throw new ApiError(503, "Invitation status could not be synchronized.", "INVITATION_SYNC_PENDING");
       }
+    } catch (error) {
+      console.error(
+        "Together invitation status synchronization remains pending.",
+        error?.code || "INVITATION_SYNC_PENDING",
+      );
     }
   }
 

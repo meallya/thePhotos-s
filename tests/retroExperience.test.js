@@ -14,25 +14,19 @@ test("retro camera uses the existing camera stream, countdown, capture flash, an
   const page = read("src/components/PhotoboothPage.jsx");
   const camera = read("src/components/RetroCamera.jsx");
   const styles = read("src/styles/retroCamera.css");
-  const asset = fs.readFileSync(path.join(root, "src/assets/camera-frame.png"));
 
-  assert.equal(asset.toString("ascii", 1, 4), "PNG");
-  assert.equal(asset.readUInt32BE(16), 659);
-  assert.equal(asset.readUInt32BE(20), 379);
-  assert.equal(asset[25], 6, "camera frame must retain its alpha channel");
   assert.match(app, /<PhotoboothPage/);
   assert.match(page, /<RetroCamera/);
   assert.match(page, /filterStyle=\{filterStyle\}/);
   assert.match(page, /onClick=\{onCameraAction\}/);
   assert.match(app, /onCameraAction=\{runSession\}/);
   assert.match(app, /onCustomize=\{\(\) => setPage\("customize"\)\}/);
-  assert.match(camera, /src=\{cameraFrame\}/);
   assert.match(camera, /ref=\{videoRef\}/);
   assert.match(camera, /capturedPreview\.original/);
   assert.match(camera, /setTimeout\(\(\) => setBriefPreview\(null\), 620\)/);
-  assert.match(styles, /aspect-ratio:\s*659\s*\/\s*379/);
-  assert.match(styles, /object-fit:\s*cover/);
-  assert.match(styles, /\.retro-camera\.is-flashing \.retro-camera-screen::after/);
+  assert.match(styles, /aspect-ratio:\s*4\s*\/\s*3/);
+  assert.match(styles, /object-fit:\s*contain/);
+  assert.match(styles, /\.retro-camera-screen\.is-flashing::after/);
   assert.match(app, /const completed = await runPhotoSession\(\s*videoRef\.current,\s*selectedPhotoCount,?\s*\)/);
   assert.match(app, /stopCamera\(\)/);
 });
@@ -93,7 +87,7 @@ test("captured photo previews preserve their full aspect ratio across layouts", 
   assert.match(styles, /\.photo-contact-sheet-grid img \{[^}]*object-fit: contain; background: #e9ddce;/);
   assert.match(styles, /\.photo-editor-thumbnail img \{[^}]*object-fit: contain; background: #e9ddce;/);
   assert.match(styles, /\.photobooth-layout \.captured-row img \{[^}]*object-fit: contain; background: #e9ddce;/);
-  assert.match(retroCamera, /\.retro-camera-captured \{ object-fit: contain; background: #292527; \}/);
+  assert.match(retroCamera, /\.retro-camera-captured \{[^}]*object-fit: contain;[^}]*background: #171416;/s);
 });
 
 test("paper surfaces use subtle grain and avoid repetitive decorative patterns", () => {

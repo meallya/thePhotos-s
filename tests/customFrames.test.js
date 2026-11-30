@@ -22,6 +22,13 @@ function installCanvasMocks() {
 
   const createCanvas = () => {
     const calls = [];
+    const pixelData = new Uint8ClampedArray(1450 * 1000 * 4);
+    for (let i = 0; i < pixelData.length; i += 4) {
+      pixelData[i] = 255;
+      pixelData[i + 1] = 255;
+      pixelData[i + 2] = 255;
+      pixelData[i + 3] = 255;
+    }
     const context = {
       calls,
       filter: "none",
@@ -40,14 +47,20 @@ function installCanvasMocks() {
       strokeRect() {},
       fillText() {},
       drawImage(image, ...args) {
-        calls.push({ source: image.source, args });
+        calls.push({ type: "drawImage", source: image.source, args });
       },
+      getImageData() {
+        return { data: pixelData, width: 1450, height: 1000 };
+      },
+      putImageData() {},
+      canvas: { toDataURL: () => "data:image/png;base64,mock" },
     };
     contexts.push(context);
     return {
-      width: 0,
-      height: 0,
+      width: 1450,
+      height: 1000,
       getContext: () => context,
+      toDataURL: () => "data:image/png;base64,mock",
       toBlob(callback, type) {
         callback(new Blob(["rendered strip"], { type }));
       },
@@ -80,7 +93,20 @@ function installCanvasMocks() {
 test("My Frames has an empty state and leaves all built-in frames intact", () => {
   const picker = fs.readFileSync(path.join(root, "src/components/FramePicker.jsx"), "utf8");
   const photobooth = fs.readFileSync(path.join(root, "src/lib/photobooth.js"), "utf8");
-  assert.deepEqual(customFrameRegistry, []);
+  assert.deepEqual(customFrameRegistry, [
+    {
+      id: "1",
+      name: "Jeans Frame",
+      pngPath: "/frames/custom/1.png",
+      category: "My Frames",
+      slots: [
+        { x: 5, y: 26, width: 610, height: 81 },
+        { x: 8, y: 484, width: 608, height: 66 },
+        { x: 8, y: 936, width: 608, height: 60 },
+        { x: 8, y: 1345, width: 608, height: 366 },
+      ],
+    },
+  ]);
   assert.deepEqual(frames.map((frame) => frame.name), [
     "Sunday paper",
     "Rosy hours",
@@ -88,6 +114,7 @@ test("My Frames has an empty state and leaves all built-in frames intact", () =>
     "Cherry club",
     "Blue hour",
     "Butter note",
+    "Jeans Frame",
   ]);
   assert.match(picker, /MY FRAMES/);
   assert.match(picker, /Your frames are coming soon!/);
@@ -96,13 +123,18 @@ test("My Frames has an empty state and leaves all built-in frames intact", () =>
   assert.ok(fs.existsSync(path.join(root, "public/frames/custom/.gitkeep")));
 });
 
-test("custom PNG frames overlay each Solo photo slot without replacing its photo", async () => {
+test("custom PNG frame uses frame-specific slots for Solo photostrip", async () => {
   const mock = installCanvasMocks();
   try {
     const customFrame = {
       ...frames[0],
       id: "my-frame-test",
       overlayPath: "/frames/custom/test.png",
+      isCustom: true,
+      slots: [
+        { x: 10, y: 10, width: 200, height: 150 },
+        { x: 10, y: 200, width: 200, height: 150 },
+      ],
     };
     const shots = [
       createPhotoModel("solo-photo-1", "solo-1"),
@@ -117,35 +149,30 @@ test("custom PNG frames overlay each Solo photo slot without replacing its photo
     });
 
     assert.equal(rendered.blob.type, "image/png");
-    const draws = mock.contexts.at(-1).calls.filter((call) => call.source);
-    assert.deepEqual(draws.map((call) => call.source), [
-      "solo-photo-1",
-      "/frames/custom/test.png",
-      "solo-photo-2",
-      "/frames/custom/test.png",
-    ]);
-
-    const layout = calculateStripLayout({ ...config, photoCount: shots.length });
-    const overlays = draws.filter((call) => call.source === "/frames/custom/test.png");
-    assert.equal(overlays.length, shots.length);
-    for (const overlay of overlays) {
-      assert.equal(overlay.args.length, 4);
-      assert.ok(overlay.args[2] <= layout.photoWidth);
-      assert.ok(overlay.args[3] <= layout.photoHeight);
-      assert.ok(Math.abs(overlay.args[2] / overlay.args[3] - 1.45) < 0.01);
-    }
+    const draws = mock.contexts.at(-1).calls.filter((call) => call.type === "drawImage");
+    // Photos are drawn into custom slots, frame is drawn as background
+    const photoDraws = draws.filter((d) => d.source.startsWith("solo-photo"));
+    assert.equal(photoDraws.length, 2);
+    // Frame background draw (processed custom frame) - source will be data URL
+    const frameDraws = draws.filter((d) => d.source.startsWith("data:image/png"));
+    assert.equal(frameDraws.length, 1);
   } finally {
     mock.restore();
   }
 });
 
-test("custom PNG frames also overlay Together strip photo slots", async () => {
+test("custom PNG frame uses frame-specific slots for Together photostrip", async () => {
   const mock = installCanvasMocks();
   try {
     const customFrame = {
       ...frames[0],
       id: "my-frame-test",
       overlayPath: "/frames/custom/test.png",
+      isCustom: true,
+      slots: [
+        { x: 10, y: 10, width: 200, height: 150, pairIndex: 0, role: "host" },
+        { x: 10, y: 200, width: 200, height: 150, pairIndex: 0, role: "guest" },
+      ],
     };
     const result = await renderCouplePhotoStrip({
       pairs: [{
@@ -158,13 +185,11 @@ test("custom PNG frames also overlay Together strip photo slots", async () => {
     });
 
     assert.equal(result.blob.type, "image/png");
-    const draws = mock.contexts.at(-1).calls.filter((call) => call.source);
-    assert.deepEqual(draws.map((call) => call.source), [
-      "host-photo",
-      "/frames/custom/test.png",
-      "guest-photo",
-      "/frames/custom/test.png",
-    ]);
+    const draws = mock.contexts.at(-1).calls.filter((call) => call.type === "drawImage");
+    const photoDraws = draws.filter((d) => d.source === "host-photo" || d.source === "guest-photo");
+    assert.equal(photoDraws.length, 2);
+    const frameDraws = draws.filter((d) => d.source.startsWith("data:image/png"));
+    assert.equal(frameDraws.length, 1);
   } finally {
     mock.restore();
   }

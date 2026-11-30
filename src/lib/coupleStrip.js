@@ -5,6 +5,7 @@ import {
   drawFrameOverlay,
   drawPhotoToCanvas,
   formatCaptureDate,
+  loadCustomFrame,
   loadPhotoImage,
   normalizeFramePaper,
   normalizePhoto,
@@ -190,7 +191,9 @@ export async function renderCouplePhotoStrip({
     ? config.exportQuality
     : "high";
 
-  const [loadedPairs, overlayImage] = await Promise.all([
+  const isCustomFrame = frame.isCustom && frame.slots && frame.slots.length > 0;
+
+  const [loadedPairs, frameImage] = await Promise.all([
     Promise.all(
       pairs.map(async (pair, idx) => {
         const hostPhoto = normalizePhoto(pair.host, idx * 2);
@@ -202,8 +205,8 @@ export async function renderCouplePhotoStrip({
         return { hostPhoto, guestPhoto, hostImg, guestImg };
       }),
     ),
-    frame.overlayPath
-      ? loadPhotoImage(frame.overlayPath).catch(() => {
+    isCustomFrame && frame.overlayPath
+      ? loadCustomFrame(frame.overlayPath).catch(() => {
           throw new Error("The selected custom frame PNG could not be loaded.");
         })
       : Promise.resolve(null),
@@ -220,30 +223,42 @@ export async function renderCouplePhotoStrip({
     ctx.imageSmoothingEnabled = true;
     if ("imageSmoothingQuality" in ctx) ctx.imageSmoothingQuality = smoothing;
 
-    ctx.fillStyle = frame.bg;
-    ctx.fillRect(0, 0, layout.width, layout.height);
+    if (isCustomFrame && frameImage) {
+      drawFrameOverlay(ctx, frameImage, {
+        x: 0,
+        y: 0,
+        width: layout.width,
+        height: layout.height,
+      }, "cover");
+    } else {
+      ctx.fillStyle = frame.bg;
+      ctx.fillRect(0, 0, layout.width, layout.height);
 
-    const random = seededRandom(`${frame.id}:${normalizedCaption}:${layout.orientation}:together`);
-    const bgHex = frame.bg || "#f3eadb";
-    const channels = bgHex.match(/[a-f0-9]{2}/gi)?.slice(0, 3).map((v) => parseInt(v, 16)) ?? [243, 234, 219];
-    const luminance = 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
-    const grainColor = luminance < 90 ? "255,240,220" : "70,45,35";
-    const grainCount = paper.texture === 0 ? 0 : 2800;
-    const grainStrength = 0.035 * paper.texture / 100;
-    for (let i = 0; i < grainCount; i += 1) {
-      ctx.fillStyle = `rgba(${grainColor},${random() * grainStrength})`;
-      ctx.fillRect(random() * layout.width, random() * layout.height, 1, 1);
+      const random = seededRandom(`${frame.id}:${normalizedCaption}:${layout.orientation}:together`);
+      const bgHex = frame.bg || "#f3eadb";
+      const channels = bgHex.match(/[a-f0-9]{2}/gi)?.slice(0, 3).map((v) => parseInt(v, 16)) ?? [243, 234, 219];
+      const luminance = 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+      const grainColor = luminance < 90 ? "255,240,220" : "70,45,35";
+      const grainCount = paper.texture === 0 ? 0 : 2800;
+      const grainStrength = 0.035 * paper.texture / 100;
+      for (let i = 0; i < grainCount; i += 1) {
+        ctx.fillStyle = `rgba(${grainColor},${random() * grainStrength})`;
+        ctx.fillRect(random() * layout.width, random() * layout.height, 1, 1);
+      }
     }
 
+    const photoSlots = isCustomFrame ? frame.slots : layout.photoSlots;
     const borderStyle = paper.borderStyle;
     const borderSize = borderStyle === "none" ? 0 : borderStyle === "thin" ? 1 : borderStyle === "double" ? 5 : 3;
 
-    for (const slot of layout.photoSlots) {
-      const pairData = loadedPairs[slot.pairIndex];
-      const photo = slot.role === "host" ? pairData?.hostPhoto : pairData?.guestPhoto;
-      const image = slot.role === "host" ? pairData?.hostImg : pairData?.guestImg;
+    for (const slot of photoSlots) {
+      const pairIndex = slot.pairIndex ?? 0;
+      const role = slot.role ?? "host";
+      const pairData = loadedPairs[pairIndex];
+      const photo = role === "host" ? pairData?.hostPhoto : pairData?.guestPhoto;
+      const image = role === "host" ? pairData?.hostImg : pairData?.guestImg;
 
-      if (borderSize > 0) {
+      if (borderSize > 0 && !frame.isCustom) {
         ctx.fillStyle = frame.ink;
         ctx.fillRect(
           slot.x - borderSize,
@@ -268,7 +283,7 @@ export async function renderCouplePhotoStrip({
         ctx.fillRect(slot.x, slot.y, slot.width, slot.height);
       }
 
-      if (borderStyle !== "none") {
+      if (borderStyle !== "none" && !frame.isCustom) {
         ctx.strokeStyle = borderStyle === "thin" ? "rgba(255,255,255,.3)" : "rgba(255,255,255,.45)";
         ctx.lineWidth = borderStyle === "thin" ? 1 : 2;
         ctx.strokeRect(slot.x + 5, slot.y + 5, slot.width - 10, slot.height - 10);
@@ -278,50 +293,53 @@ export async function renderCouplePhotoStrip({
           ctx.strokeRect(slot.x + 2, slot.y + 2, slot.width - 4, slot.height - 4);
         }
       }
-      if (overlayImage) {
-        drawFrameOverlay(ctx, overlayImage, {
-          x: slot.x,
-          y: slot.y,
-          width: slot.width,
-          height: slot.height,
-        });
-      }
     }
 
-    ctx.textAlign = "center";
-    ctx.fillStyle = frame.ink;
-    ctx.font = 'italic 48px "Playfair Display", Georgia, serif';
-    ctx.fillText("thePhoto's · together", layout.brandX, layout.brandY);
+    if (!isCustomFrame && frameImage) {
+      drawFrameOverlay(ctx, frameImage, {
+        x: 0,
+        y: 0,
+        width: layout.width,
+        height: layout.height,
+      }, "cover");
+    }
 
-    ctx.fillStyle = frame.ink;
-    ctx.globalAlpha = 0.78;
-    ctx.font = '12px "DM Mono", monospace';
-    ctx.fillText(
-      `${String(hostName || "PARTNER A").toUpperCase()}  &  ${String(guestName || "PARTNER B").toUpperCase()}`,
-      layout.brandX,
-      layout.namesY,
-      layout.captionMaxWidth,
-    );
-    ctx.globalAlpha = 1;
+    if (!isCustomFrame) {
+      ctx.textAlign = "center";
+      ctx.fillStyle = frame.ink;
+      ctx.font = 'italic 48px "Playfair Display", Georgia, serif';
+      ctx.fillText("thePhoto's · together", layout.brandX, layout.brandY);
 
-    ctx.fillStyle = frame.accent;
-    ctx.font = captionFont;
-    lines.forEach((line, index) => {
+      ctx.fillStyle = frame.ink;
+      ctx.globalAlpha = 0.78;
+      ctx.font = '12px "DM Mono", monospace';
       ctx.fillText(
-        line,
+        `${String(hostName || "PARTNER A").toUpperCase()}  &  ${String(guestName || "PARTNER B").toUpperCase()}`,
         layout.brandX,
-        layout.captionY + index * layout.captionLineHeight,
+        layout.namesY,
         layout.captionMaxWidth,
       );
-    });
-
-    const dateText = config.showDate && capturedAt ? formatCaptureDate(capturedAt) : "";
-    if (dateText) {
-      ctx.fillStyle = frame.ink;
-      ctx.globalAlpha = 0.72;
-      ctx.font = '13px "DM Mono", monospace';
-      ctx.fillText(dateText, layout.brandX, layout.dateY, layout.captionMaxWidth);
       ctx.globalAlpha = 1;
+
+      ctx.fillStyle = frame.accent;
+      ctx.font = captionFont;
+      lines.forEach((line, index) => {
+        ctx.fillText(
+          line,
+          layout.brandX,
+          layout.captionY + index * layout.captionLineHeight,
+          layout.captionMaxWidth,
+        );
+      });
+
+      const dateText = config.showDate && capturedAt ? formatCaptureDate(capturedAt) : "";
+      if (dateText) {
+        ctx.fillStyle = frame.ink;
+        ctx.globalAlpha = 0.72;
+        ctx.font = '13px "DM Mono", monospace';
+        ctx.fillText(dateText, layout.brandX, layout.dateY, layout.captionMaxWidth);
+        ctx.globalAlpha = 1;
+      }
     }
 
     const blob = await new Promise((resolve, reject) => {

@@ -404,6 +404,64 @@
   }
 }
 
+.together-invitation-card {
+  display: grid;
+  gap: 8px;
+  padding: clamp(18px, 2.5vw, 28px);
+  border: 1px solid #d5c4b0;
+  background: #faf6f0;
+  box-shadow: 4px 5px 0 rgba(91, 51, 43, .07);
+}
+
+.together-invitation-label {
+  color: #8b6d5d;
+  font: 500 9px/1 'DM Mono', monospace;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+
+.together-invitation-code {
+  display: inline-block;
+  padding: 10px 14px;
+  border: 1px solid #cdb8a4;
+  background: #fffdf8;
+  color: #4b302c;
+  font: 500 clamp(18px, 3.5vw, 26px)/1 'DM Mono', monospace;
+  letter-spacing: .08em;
+  word-break: break-all;
+  text-align: center;
+}
+
+.together-invitation-description {
+  margin: 4px 0 0;
+  color: #70554a;
+  font: 12px/1.5 'DM Sans', sans-serif;
+}
+
+.together-invitation-expiration {
+  margin: 2px 0 0;
+  color: #9a7d6d;
+  font: 9px/1 'DM Mono', monospace;
+  letter-spacing: .04em;
+}
+
+@media (max-width: 480px) {
+  .together-invitation-code {
+    font-size: clamp(16px, 4vw, 22px);
+    padding: 8px 10px;
+    letter-spacing: .04em;
+  }
+  .together-invitation-label {
+    font-size: 8px;
+  }
+  .together-invitation-description {
+    font-size: 11px;
+  }
+  .together-invitation-expiration {
+    font-size: 8px;
+  }
+}
+
 @media (max-width: 650px) {
   .mode-switcher button {
     min-height: 31px;

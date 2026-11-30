@@ -142,11 +142,12 @@ export default function TogetherBooth({
 
       {isHost && session.invitationCode && (
         <div className="together-invitation-card" aria-label="Private invitation code">
-          <span>ONE-TIME INVITATION CODE</span>
-          <strong aria-label={session.invitationCode.match(/.{1,4}/g)?.join("-")}>
-            {session.invitationCode.match(/.{1,4}/g)?.join("-")}
+          <span className="together-invitation-label">YOUR INVITATION CODE</span>
+          <strong className="together-invitation-code" aria-label={session.invitationCode.match(/.{1,4}/g)?.join(" ")}>
+            {session.invitationCode.match(/.{1,4}/g)?.join(" ")}
           </strong>
-          <small>Share privately. Your partner can join once before this room expires.</small>
+          <p className="together-invitation-description">Share this code with your partner to invite them to your session.</p>
+          <p className="together-invitation-expiration">Valid for one use only · Expires with this room</p>
         </div>
       )}
 

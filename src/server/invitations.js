@@ -12,21 +12,37 @@ let cachedAccessTokenExpiry = 0;
 let cachedServiceEmail = "";
 let cachedPrivateKey = "";
 
+function logSheetsError(stage, details = {}) {
+  const safeDetails = { stage, ...details };
+  if (safeDetails.responseBody) {
+    const { error, ...rest } = safeDetails.responseBody;
+    safeDetails.responseBody = { error: error ? { code: error.code, message: error.message, status: error.status } : undefined, ...rest };
+  }
+  console.error("Google Sheets invitation error:", safeDetails);
+}
+
 export function resolveInvitationConfig(env = process.env) {
   const serviceEmail = String(env.GOOGLE_SERVICE_ACCOUNT_EMAIL || "").trim();
   const privateKey = String(env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY || "")
     .replace(/\\n/g, "\n")
     .trim();
   const spreadsheetId = String(env.GOOGLE_SHEETS_SPREADSHEET_ID || "").trim();
-  const hmacSecret = String(env.TOGETHER_INVITATION_HMAC_SECRET || "");
+  const hmacSecret = String(env.TOGETHER_INVITATION_HMAC_SECRET || "").trim();
 
-  if (
-    !serviceEmail ||
-    !serviceEmail.includes("@") ||
-    !privateKey.includes("PRIVATE KEY") ||
-    !spreadsheetId ||
-    hmacSecret.length < 32
-  ) {
+  const checks = {
+    serviceEmail: !!serviceEmail && serviceEmail.includes("@"),
+    privateKey: privateKey.includes("PRIVATE KEY"),
+    spreadsheetId: !!spreadsheetId,
+    hmacSecret: hmacSecret.length >= 32,
+  };
+
+  if (!Object.values(checks).every(Boolean)) {
+    console.error("Together invitation config validation failed:", {
+      serviceEmail: checks.serviceEmail ? "valid" : "missing_or_invalid",
+      privateKey: checks.privateKey ? "valid" : "missing_or_invalid",
+      spreadsheetId: checks.spreadsheetId ? "valid" : "missing_or_invalid",
+      hmacSecret: checks.hmacSecret ? "valid" : "too_short_min_32_chars",
+    });
     throw new ApiError(
       503,
       "Together invitations are not configured yet. Please try again later.",
@@ -97,11 +113,14 @@ async function getAccessToken(config, now = Date.now()) {
       }),
       signal: AbortSignal.timeout(10_000),
     });
-  } catch {
+  } catch (error) {
+    logSheetsError("oauth_token_request", { errorCode: error?.code, errorMessage: error?.message });
     throw new ApiError(503, "Invitation verification is temporarily unavailable.", "INVITATION_PROVIDER_UNAVAILABLE");
   }
 
   if (!response.ok) {
+    const errorBody = await response.json().catch(() => ({}));
+    logSheetsError("oauth_token_response", { httpStatus: response.status, responseBody: errorBody });
     throw new ApiError(503, "Invitation verification is temporarily unavailable.", "INVITATION_PROVIDER_UNAVAILABLE");
   }
   const payload = await response.json().catch(() => null);
@@ -109,6 +128,7 @@ async function getAccessToken(config, now = Date.now()) {
     typeof payload?.access_token !== "string" ||
     !Number.isFinite(Number(payload.expires_in))
   ) {
+    logSheetsError("oauth_token_payload", { hasAccessToken: !!payload?.access_token, hasExpiresIn: !!payload?.expires_in });
     throw new ApiError(503, "Invitation verification is temporarily unavailable.", "INVITATION_PROVIDER_UNAVAILABLE");
   }
 
@@ -132,10 +152,13 @@ async function sheetsRequest(config, path, options = {}) {
       },
       signal: AbortSignal.timeout(10_000),
     });
-  } catch {
+  } catch (error) {
+    logSheetsError("sheets_request", { errorCode: error?.code, errorMessage: error?.message, path });
     throw new ApiError(503, "Invitation verification is temporarily unavailable.", "INVITATION_PROVIDER_UNAVAILABLE");
   }
   if (!response.ok) {
+    const errorBody = await response.json().catch(() => ({}));
+    logSheetsError("sheets_response", { httpStatus: response.status, responseBody: errorBody, path });
     throw new ApiError(503, "Invitation verification is temporarily unavailable.", "INVITATION_PROVIDER_UNAVAILABLE");
   }
   return response.json();

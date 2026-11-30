@@ -40,11 +40,12 @@ test("horizontal slot scaling preserves aspect ratio even under large padding", 
   assert.ok(Math.abs(ratio - (564 / 390)) < 0.02, `aspect ratio distorted: ${ratio}`);
 });
 
-test("camera preview area is enlarged across desktop and mobile while keeping 659/379 aspect ratio", () => {
+test("camera preview area is enlarged across desktop and mobile while keeping 4/3 aspect ratio", () => {
   const retroCss = read("src/styles/retroCamera.css");
   const pageCss = read("src/styles/photobooth.css");
 
-  assert.match(retroCss, /\.retro-camera\s*\{[^}]*width:\s*min\(100%,\s*880px\);[^}]*aspect-ratio:\s*659\s*\/\s*379/s);
+  assert.match(retroCss, /\.retro-camera\s*\{[^}]*width:\s*100%[^}]*max-width:\s*880px/s);
+  assert.match(retroCss, /\.retro-camera-screen\s*\{[^}]*aspect-ratio:\s*4\s*\/\s*3/s);
   assert.match(pageCss, /\.camera-popup\s*\{[^}]*width:\s*min\(960px,\s*100%\)/s);
   assert.match(pageCss, /\.camera-popup \.retro-camera\s*\{[^}]*width:\s*min\(100%,\s*880px/s);
   assert.match(pageCss, /\.final-strip-preview \.photo-strip-preview\.is-horizontal\s*\{\s*width:\s*min\(100%,680px\)/);
