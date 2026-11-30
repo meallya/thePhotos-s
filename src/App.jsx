@@ -5,6 +5,7 @@ import PhotoCustomizationPage from "./components/PhotoCustomizationPage.jsx";
 import PhotoboothHero from "./components/PhotoboothHero.jsx";
 import PhotoboothPage from "./components/PhotoboothPage.jsx";
 import SoundtrackPanel from "./components/SoundtrackPanel.jsx";
+import TogetherMode from "./components/together/TogetherMode.jsx";
 import UserTutorial from "./components/UserTutorial.jsx";
 import useCamera from "./hooks/useCamera.js";
 import usePhotoboothSession from "./hooks/usePhotoboothSession.js";
@@ -32,6 +33,7 @@ export default function App() {
     cameraError,
     cameraOpening,
     facingMode,
+    torchSupported,
     torchActive,
     startCamera,
     stopCamera,
@@ -39,6 +41,15 @@ export default function App() {
     syncTorch,
   } = useCamera();
   const [flashEnabled, setFlashEnabled] = useState(false);
+  const [mirrored, setMirrored] = useState(true);
+  const [mode, setMode] = useState(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      return params.get("mode") === "together" ? "together" : "solo";
+    } catch {
+      return "solo";
+    }
+  });
   const [page, setPage] = useState("photobooth");
   const [tutorialOpen, setTutorialOpen] = useState(() => {
     try {
@@ -98,7 +109,7 @@ export default function App() {
     updateShotEdits,
     resetShotEdits,
   } = usePhotoboothSession({
-    mirrored: facingMode !== "environment",
+    mirrored,
     flashEnabled,
     torchActive,
   });
@@ -394,6 +405,14 @@ export default function App() {
     }
   };
 
+  const switchMode = (nextMode) => {
+    if (nextMode === mode) return;
+    if (nextMode === "together" && (cameraOn || cameraOpening)) {
+      handleStopCamera();
+    }
+    setMode(nextMode);
+  };
+
   const retakeIndex = retakeTargetId
     ? shots.findIndex((photo) => photo.id === retakeTargetId) + 1
     : null;
@@ -409,7 +428,24 @@ export default function App() {
           A LITTLE PHOTOBOOTH EXPERIENCE <span></span>
         </div>
         <div className="top-right">
-          <span>MADE FOR YOUR MEMORIES</span>
+          <div className="mode-switcher" role="group" aria-label="Photobooth mode">
+            <button
+              type="button"
+              className={mode === "solo" ? "is-active" : ""}
+              aria-pressed={mode === "solo"}
+              onClick={() => switchMode("solo")}
+            >
+              SOLO
+            </button>
+            <button
+              type="button"
+              className={mode === "together" ? "is-active" : ""}
+              aria-pressed={mode === "together"}
+              onClick={() => switchMode("together")}
+            >
+              TOGETHER
+            </button>
+          </div>
           <button
             ref={tutorialTriggerRef}
             type="button"
@@ -427,24 +463,27 @@ export default function App() {
         returnFocusRef={tutorialTriggerRef}
       />
 
-      {page === "photobooth" && <PhotoboothHero />}
+      {mode === "solo" && page === "photobooth" && <PhotoboothHero />}
 
       <div
         key="shared-soundtrack"
+        hidden={mode !== "solo"}
         className={
           "shared-soundtrack" +
           (page === "photobooth" ? " is-studio-split" : " is-customizing")
         }
       >
         <SoundtrackPanel />
-        {page === "photobooth" && (
+        {mode === "solo" && page === "photobooth" && (
           <PhotoboothPage
             videoRef={videoRef}
             cameraOn={cameraOn}
             cameraOpening={cameraOpening}
             cameraError={cameraError}
             facingMode={facingMode}
+            mirrored={mirrored}
             flashEnabled={flashEnabled}
+            torchSupported={torchSupported}
             torchActive={torchActive}
             countdown={countdown}
             taking={taking}
@@ -461,6 +500,7 @@ export default function App() {
             onCameraAction={runSession}
             onFlipCamera={flipCamera}
             onToggleFlash={() => setFlashEnabled((current) => !current)}
+            onToggleMirror={() => setMirrored((current) => !current)}
             onStopCamera={handleStopCamera}
             onCancelRetake={handleCancelRetake}
             onCustomize={() => setPage("customize")}
@@ -470,7 +510,7 @@ export default function App() {
         )}
       </div>
 
-      {page === "customize" && (
+      {mode === "solo" && page === "customize" && (
         <PhotoCustomizationPage
           shots={shots}
           frame={frame}
@@ -502,6 +542,10 @@ export default function App() {
           onRetryPreview={makeStrip}
           onExport={saveStrip}
         />
+      )}
+
+      {mode === "together" && (
+        <TogetherMode />
       )}
 
       {(developing || exporting) && (

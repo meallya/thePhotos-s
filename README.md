@@ -1,39 +1,44 @@
-# thePhoto's — Phase 2
+# thePhoto's
 
-A retro-mix browser photobooth built with React and Vite.
+A retro-inspired browser photobooth built with React, Vite, and Vercel Serverless Functions.
 
-## Included
+## Modes & Features
 
-- Live webcam preview with mirrored viewfinder
-- Four-photo timed capture session (3-second countdown per shot)
-- Camera flash and developing-room transition
-- Six paper/frame palettes
-- Four film finishes: Original, Warm Film, B&W, and Soft Glow
-- Spotify Embed support for track, album, playlist, episode, and show links
-- Editable photo-strip caption
-- Decorative scalloped/lace-inspired paper edge and paper grain
-- Photo strip preview and PNG export
-- Responsive layout
+### Solo Studio
+- Live retro camera booth with front/back camera flip (`user` / `environment`), hardware torch + smooth pre-capture screen flash, and countdown (`3, 2, 1`).
+- Configurable 1–4 photo sessions with per-shot retake.
+- Balanced vertical (`564×390` slots) and horizontal (`506×350` slots) photo strip layouts.
+- Custom frames, 12 preset paper colors + custom color picker, paper texture grain, border styles, film presets, caption, date stamp, and 1×–3× PNG export.
+- A dedicated **My Frames** area ready for transparent PNG overlays.
+- Built-in local vinyl soundtrack player.
 
-## Run locally
+### Together Mode (LDR Photobooth)
+- Private two-person photobooth rooms with 96-bit room IDs, 30-minute auto-expiry, and atomic max-2 participant enforcement.
+- Live WebRTC video & optional voice/video call with server-authenticated WebSocket signaling and Upstash Redis Pub/Sub fan-out.
+- Redis-backed room state, temporary photo storage, TTL cleanup, and rate limits; Redis credentials remain server-side.
+- Server-authoritative synchronized countdown and dual photo capture.
+- Dedicated Couple Photo Strip (2-column vertical or 2-row horizontal) reusing the retro frame, paper, filter, editor, and PNG export pipeline.
 
-Requires Node.js 18+.
+## Run Locally
+
+Requires Node.js 24.x.
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open the local URL printed by Vite. Camera access works on `localhost` or a secure HTTPS origin. Allow camera permission when prompted.
+For full serverless function parity including Together Mode (`/api/together/*`), configure `.env.local` based on `.env.example` (with Upstash Redis credentials) and run either `npm run dev` or `vercel dev`.
 
-## Spotify notes
+## Verification
 
-Paste a Spotify share link or Spotify URI into the soundtrack field. The app converts supported links to Spotify's official embedded player. Playback is controlled inside that player and may require the listener to be signed in or have access to the content. This version does not use Spotify OAuth or the Web Playback SDK.
+```bash
+npm test
+npm run build
+```
 
-For fully custom playback controls (play/pause/next/progress in the app), a later phase can add Spotify OAuth and the Web Playback SDK. Spotify Premium is required for Web Playback SDK playback.
+## Documentation
 
-## Privacy
-
-- Camera frames are processed in the browser and are not uploaded to a server.
-- The Spotify player is served by Spotify and follows Spotify's own privacy and playback rules.
-- Photos are held in memory until the page is refreshed.
+- [Security Audit & Hardening Report](docs/SECURITY.md)
+- [Together Mode Architecture, API & Deployment Guide](docs/TOGETHER_MODE.md)
+- [Adding custom PNG frames](docs/CUSTOM_FRAMES.md)

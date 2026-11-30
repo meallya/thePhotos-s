@@ -1,6 +1,7 @@
 import nodemailer from "nodemailer";
 import {
   DeliveryError,
+  assertDeliveryOrigin,
   enforceDeliveryRateLimit,
   getRecipientHeader,
   handleDeliveryError,
@@ -52,6 +53,7 @@ export function createEmailHandler({
     }
 
     try {
+      assertDeliveryOrigin(req, env);
       rejectPhotoDelivery();
       const recipient = validateEmailRecipient(getRecipientHeader(req));
       const config = getSmtpConfig(env);

@@ -138,13 +138,11 @@ test("camera modal implements flip button, D-pad flash button, mirroring rules, 
   assert.match(useCamera, /OverconstrainedError/);
   assert.match(useCamera, /applyConstraints\(\{ advanced: \[\{ torch: Boolean\(enabled\) \}\] \}\)/);
 
-  assert.match(retroCamera, /className=\{\s*"retro-camera-flip-button"/);
-  assert.match(retroCamera, /className=\{\s*"retro-camera-dpad-flash"/);
-  assert.doesNotMatch(retroCamera, /retro-camera-flash-icon/);
-  assert.match(retroCss, /\.retro-camera-video\s*\{[^}]*transform:\s*scaleX\(-1\)/s);
-  assert.match(retroCss, /\.retro-camera\.is-environment \.retro-camera-video\s*\{[^}]*transform:\s*scaleX\(1\)/s);
-  assert.match(retroCss, /\.retro-camera-flip-button\s*\{/);
-  assert.match(retroCss, /\.retro-camera-dpad-flash\s*\{/);
+  assert.match(retroCamera, /onClick=\{onFlipCamera\}/);
+  assert.match(retroCamera, /onClick=\{onToggleMirror\}/);
+  assert.match(retroCamera, /onClick=\{onToggleFlash\}/);
+  assert.match(retroCss, /\.retro-camera-video\.is-mirrored\s*\{[^}]*transform:\s*scaleX\(-1\)/s);
+  assert.match(retroCss, /\.retro-camera-control\s*\{/);
 
   assert.match(app, /const \[flashEnabled, setFlashEnabled\] = useState\(false\)/);
   assert.match(app, /syncTorch\(cameraOn && flashEnabled\)/);
