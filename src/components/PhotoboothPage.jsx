@@ -48,7 +48,9 @@ export default function PhotoboothPage({
   cameraOpening,
   cameraError,
   facingMode = "user",
+  mirrored = true,
   flashEnabled = false,
+  torchSupported = false,
   torchActive = false,
   countdown,
   taking,
@@ -65,6 +67,7 @@ export default function PhotoboothPage({
   onCameraAction,
   onFlipCamera = () => {},
   onToggleFlash = () => {},
+  onToggleMirror = () => {},
   onStopCamera,
   onCancelRetake,
   onCustomize,
@@ -290,7 +293,9 @@ export default function PhotoboothPage({
                     cameraOn={cameraOn}
                     cameraOpening={cameraOpening}
                     facingMode={facingMode}
+                    mirrored={mirrored}
                     flashEnabled={flashEnabled}
+                    torchSupported={torchSupported}
                     torchActive={torchActive}
                     countdown={countdown}
                     taking={taking}
@@ -302,8 +307,10 @@ export default function PhotoboothPage({
                     retakeIndex={retakeIndex}
                     onFlipCamera={onFlipCamera}
                     onToggleFlash={onToggleFlash}
+                    onToggleMirror={onToggleMirror}
                     cameraFlipDisabled={busy}
                     flashDisabled={cameraOpening}
+                    mirrorDisabled={busy}
                   />
 
                   {retakeIndex !== null && (

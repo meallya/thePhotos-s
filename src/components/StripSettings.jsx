@@ -9,7 +9,7 @@ export default function StripSettings({ config, onChange }) {
           {[["vertical","Vertical"],["horizontal","Horizontal"]].map(([value,label])=>
             <button key={value} type="button" className={config.layout===value?"selected":""}
               aria-pressed={config.layout===value}
-              onClick={()=>update({layout:value,photoWidth:value==="vertical"?564:390,photoHeight:value==="vertical"?390:270})}>
+              onClick={()=>update({layout:value,photoWidth:value==="vertical"?564:506,photoHeight:value==="vertical"?390:350})}>
               {label}
             </button>)}
         </div>

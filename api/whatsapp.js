@@ -1,5 +1,6 @@
 import {
   DeliveryError,
+  assertDeliveryOrigin,
   enforceDeliveryRateLimit,
   getRecipientHeader,
   handleDeliveryError,
@@ -50,6 +51,7 @@ export function createWhatsAppHandler({
     }
 
     try {
+      assertDeliveryOrigin(req, env);
       rejectPhotoDelivery();
       const recipient = validateWhatsAppRecipient(getRecipientHeader(req));
       const config = getWhatsAppConfig(env);

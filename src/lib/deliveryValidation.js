@@ -8,13 +8,17 @@ export function normalizeEmailAddress(value) {
   if (
     typeof value !== "string" ||
     value.length > 254 ||
-    /[\r\n]/.test(value)
+    /[\x00-\x1f\x7f<>",;\\]/.test(value)
   ) {
     return "";
   }
 
   const recipient = value.trim();
-  return recipient.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)
+  if (!recipient || recipient.length > 254 || recipient.includes("..")) {
+    return "";
+  }
+
+  return /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+$/.test(recipient)
     ? recipient
     : "";
 }

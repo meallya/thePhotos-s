@@ -1,12 +1,29 @@
 import { normalizeCssColor } from "./paperColor.js";
+import { customFrameRegistry } from "./customFrameRegistry.js";
 
-export const frames = [
+const builtInFrames = [
   { id: "cream", name: "Sunday paper", bg: "#f3eadb", ink: "#5b4036", accent: "#a44c4d" },
   { id: "rose", name: "Rosy hours", bg: "#e9c9c7", ink: "#603b40", accent: "#a65c64" },
   { id: "noir", name: "After hours", bg: "#292323", ink: "#f4e8d8", accent: "#c68b79" },
   { id: "red", name: "Cherry club", bg: "#791f2b", ink: "#f7e9d8", accent: "#e4b7a8" },
   { id: "blue", name: "Blue hour", bg: "#d9e0df", ink: "#394d50", accent: "#789596" },
   { id: "butter", name: "Butter note", bg: "#eee2b9", ink: "#65513a", accent: "#ad7952" },
+];
+
+export const frames = [
+  ...builtInFrames,
+  ...customFrameRegistry.map((frame) => ({
+    id: "my-frame-" + frame.id,
+    name: frame.name,
+    bg: "#f3eadb",
+    ink: "#5b4036",
+    accent: "#a44c4d",
+    isCustom: true,
+    category: frame.category || "My Frames",
+    overlayPath: frame.pngPath,
+    thumbnailPath: frame.thumbnailPath || frame.pngPath,
+    slots: frame.slots,
+  })),
 ];
 
 export const filters = [
@@ -322,12 +339,18 @@ export function calculateStripLayout({
   const imageScale = clamp(photoScale, 70, 100, 100) / 100;
   const count = normalizePhotoCount(photoCount);
   const lineCount = Math.round(clamp(captionLineCount, 1, 6, 1));
-  const defaultFrameWidth = orientation === "vertical" ? 564 : 390;
-  const defaultFrameHeight = orientation === "vertical" ? 390 : 270;
+  const defaultFrameWidth = orientation === "vertical" ? 564 : 506;
+  const defaultFrameHeight = orientation === "vertical" ? 390 : 350;
   const requestedFrameWidth = clamp(photoWidth, 240, 700, defaultFrameWidth);
   const requestedFrameHeight = clamp(photoHeight, 160, 520, defaultFrameHeight);
-  const frameWidth = Math.min(Math.round(requestedFrameWidth * sizeScale), Math.max(1, shortEdge - 2 * pad));
-  const frameHeight = Math.min(Math.round(requestedFrameHeight * sizeScale), Math.max(1, shortEdge - 2 * pad));
+  const maxSlotEdge = Math.max(1, shortEdge - 2 * pad);
+  const slotScale = Math.min(
+    1,
+    maxSlotEdge / Math.max(1, Math.round(requestedFrameWidth * sizeScale)),
+    maxSlotEdge / Math.max(1, Math.round(requestedFrameHeight * sizeScale)),
+  );
+  const frameWidth = Math.round(requestedFrameWidth * sizeScale * slotScale);
+  const frameHeight = Math.round(requestedFrameHeight * sizeScale * slotScale);
   const photoSlots = [];
   let width;
   let height;
@@ -398,6 +421,63 @@ export function loadPhotoImage(src) {
     image.onerror = () => reject(new Error("A photo could not be loaded for the strip."));
     image.src = src;
   });
+}
+
+export function loadCustomFrame(src) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = image.naturalWidth || image.width;
+      canvas.height = image.naturalHeight || image.height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return reject(new Error("Could not create canvas for custom frame."));
+      ctx.drawImage(image, 0, 0);
+      const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const data = imageData.data;
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i];
+        const g = data[i + 1];
+        const b = data[i + 2];
+        if (r > 240 && g > 240 && b > 240) {
+          data[i + 3] = 0;
+        }
+      }
+      ctx.putImageData(imageData, 0, 0);
+      const processed = new Image();
+      processed.onload = () => resolve(processed);
+      processed.onerror = () => reject(new Error("Failed to create processed custom frame."));
+      processed.src = canvas.toDataURL("image/png");
+    };
+    image.onerror = () => reject(new Error("A custom frame could not be loaded."));
+    image.src = src;
+  });
+}
+
+export function drawFrameOverlay(ctx, image, target, scaleMode = "contain") {
+  const imageWidth = Number(image.naturalWidth || image.width);
+  const imageHeight = Number(image.naturalHeight || image.height);
+  if (
+    !Number.isFinite(imageWidth) ||
+    !Number.isFinite(imageHeight) ||
+    imageWidth <= 0 ||
+    imageHeight <= 0
+  ) {
+    throw new Error("The selected custom frame PNG has invalid dimensions.");
+  }
+
+  const scale = scaleMode === "cover"
+    ? Math.max(target.width / imageWidth, target.height / imageHeight)
+    : Math.min(target.width / imageWidth, target.height / imageHeight);
+  const width = imageWidth * scale;
+  const height = imageHeight * scale;
+  ctx.drawImage(
+    image,
+    target.x + (target.width - width) / 2,
+    target.y + (target.height - height) / 2,
+    width,
+    height,
+  );
 }
 
 function wrapText(ctx, text, maxWidth) {
@@ -562,7 +642,18 @@ export async function renderPhotoStrip({
   });
   const dimensions = calculateExportDimensions(layout, config.exportScale);
   const smoothing = EXPORT_QUALITIES.has(config.exportQuality) ? config.exportQuality : "high";
-  const images = await Promise.all(photos.map((photo) => loadPhotoImage(photo.original)));
+
+  const isCustomFrame = frame.isCustom && frame.slots && frame.slots.length > 0;
+
+  const [images, frameImage] = await Promise.all([
+    Promise.all(photos.map((photo) => loadPhotoImage(photo.original))),
+    isCustomFrame && frame.overlayPath
+      ? loadCustomFrame(frame.overlayPath).catch(() => {
+          throw new Error("The selected custom frame PNG could not be loaded.");
+        })
+      : Promise.resolve(null),
+  ]);
+
   const canvas = document.createElement("canvas");
 
   try {
@@ -573,81 +664,116 @@ export async function renderPhotoStrip({
     ctx.scale(dimensions.scale, dimensions.scale);
     ctx.imageSmoothingEnabled = true;
     if ("imageSmoothingQuality" in ctx) ctx.imageSmoothingQuality = smoothing;
-    ctx.fillStyle = frame.bg;
-    ctx.fillRect(0, 0, layout.width, layout.height);
 
-    const random = seededRandom(frame.id + ":" + normalizedCaption + ":" + layout.orientation);
-    const background = frame.bg || "#f3eadb";
-    const channels = background.match(/[a-f0-9]{2}/gi)?.slice(0, 3).map((value) => parseInt(value, 16)) ?? [243, 234, 219];
-    const luminance = 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
-    const grainColor = frame.grainColor ?? (luminance < 90 ? "255,240,220" : "70,45,35");
-    const grainCount = paper.texture === 0 ? 0 : Math.round(2600 * layout.sizeScale * layout.sizeScale);
-    const grainStrength = 0.035 * paper.texture / 100;
-    for (let index = 0; index < grainCount; index += 1) {
-      ctx.fillStyle = "rgba(" + grainColor + "," + (random() * grainStrength) + ")";
-      ctx.fillRect(random() * layout.width, random() * layout.height, 1, 1);
+    if (isCustomFrame && frameImage) {
+      drawFrameOverlay(ctx, frameImage, {
+        x: 0,
+        y: 0,
+        width: layout.width,
+        height: layout.height,
+      }, "cover");
+    } else {
+      ctx.fillStyle = frame.bg;
+      ctx.fillRect(0, 0, layout.width, layout.height);
+
+      const random = seededRandom(frame.id + ":" + normalizedCaption + ":" + layout.orientation);
+      const background = frame.bg || "#f3eadb";
+      const channels = background.match(/[a-f0-9]{2}/gi)?.slice(0, 3).map((value) => parseInt(value, 16)) ?? [243, 234, 219];
+      const luminance = 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+      const grainColor = frame.grainColor ?? (luminance < 90 ? "255,240,220" : "70,45,35");
+      const grainCount = paper.texture === 0 ? 0 : Math.round(2600 * layout.sizeScale * layout.sizeScale);
+      const grainStrength = 0.035 * paper.texture / 100;
+      for (let index = 0; index < grainCount; index += 1) {
+        ctx.fillStyle = "rgba(" + grainColor + "," + (random() * grainStrength) + ")";
+        ctx.fillRect(random() * layout.width, random() * layout.height, 1, 1);
+      }
     }
 
+    const photoSlots = isCustomFrame ? frame.slots : layout.photoSlots;
     let supportsFilters = true;
-    layout.photoSlots.forEach((slot, index) => {
+    photoSlots.forEach((slot, index) => {
       const image = images[index];
       const photo = photos[index];
       if (!image || !photo) return;
-      const photoWidth = slot.width * layout.imageScale;
-      const photoHeight = slot.height * layout.imageScale;
-      const photoX = slot.x + (slot.width - photoWidth) / 2;
-      const photoY = slot.y + (slot.height - photoHeight) / 2;
-      const borderStyle = paper.borderStyle;
-      const requestedBorder = (borderStyle === "none" ? 0 : borderStyle === "thin" ? 1 : borderStyle === "double" ? 5 : 3) * layout.sizeScale;
-      const border = Math.min(requestedBorder, layout.pad, layout.gap / 2);
-      if (border > 0) {
-        ctx.fillStyle = frame.ink;
-        ctx.fillRect(photoX - border, photoY - border, photoWidth + border * 2, photoHeight + border * 2);
-      }
-      const drawResult = drawPhotoToCanvas(
-        ctx,
-        image,
-        { x: photoX, y: photoY, width: photoWidth, height: photoHeight },
-        photo.edits,
-        smoothing,
-        config,
-        globalFilter,
-      );
-      supportsFilters = supportsFilters && drawResult.supportsFilters;
-      if (borderStyle !== "none") {
-        ctx.strokeStyle = borderStyle === "thin" ? "rgba(255,255,255,.3)" : "rgba(255,255,255,.45)";
-        ctx.lineWidth = (borderStyle === "thin" ? 1 : 2) * layout.sizeScale;
-        ctx.strokeRect(
-          photoX + 5 * layout.sizeScale,
-          photoY + 5 * layout.sizeScale,
-          photoWidth - 10 * layout.sizeScale,
-          photoHeight - 10 * layout.sizeScale,
+      if (isCustomFrame) {
+        const drawResult = drawPhotoToCanvas(
+          ctx,
+          image,
+          { x: slot.x, y: slot.y, width: slot.width, height: slot.height },
+          photo.edits,
+          smoothing,
+          config,
+          globalFilter,
         );
-        if (borderStyle === "double") {
-          ctx.strokeStyle = frame.accent;
-          ctx.lineWidth = layout.sizeScale;
-          ctx.strokeRect(photoX + 2 * layout.sizeScale, photoY + 2 * layout.sizeScale, photoWidth - 4 * layout.sizeScale, photoHeight - 4 * layout.sizeScale);
+        supportsFilters = supportsFilters && drawResult.supportsFilters;
+      } else {
+        const photoWidth = slot.width * layout.imageScale;
+        const photoHeight = slot.height * layout.imageScale;
+        const photoX = slot.x + (slot.width - photoWidth) / 2;
+        const photoY = slot.y + (slot.height - photoHeight) / 2;
+        const borderStyle = paper.borderStyle;
+        const requestedBorder = (borderStyle === "none" ? 0 : borderStyle === "thin" ? 1 : borderStyle === "double" ? 5 : 3) * layout.sizeScale;
+        const border = Math.min(requestedBorder, layout.pad, layout.gap / 2);
+        if (border > 0) {
+          ctx.fillStyle = frame.ink;
+          ctx.fillRect(photoX - border, photoY - border, photoWidth + border * 2, photoHeight + border * 2);
+        }
+        const drawResult = drawPhotoToCanvas(
+          ctx,
+          image,
+          { x: photoX, y: photoY, width: photoWidth, height: photoHeight },
+          photo.edits,
+          smoothing,
+          config,
+          globalFilter,
+        );
+        supportsFilters = supportsFilters && drawResult.supportsFilters;
+        if (borderStyle !== "none") {
+          ctx.strokeStyle = borderStyle === "thin" ? "rgba(255,255,255,.3)" : "rgba(255,255,255,.45)";
+          ctx.lineWidth = (borderStyle === "thin" ? 1 : 2) * layout.sizeScale;
+          ctx.strokeRect(
+            photoX + 5 * layout.sizeScale,
+            photoY + 5 * layout.sizeScale,
+            photoWidth - 10 * layout.sizeScale,
+            photoHeight - 10 * layout.sizeScale,
+          );
+          if (borderStyle === "double") {
+            ctx.strokeStyle = frame.accent;
+            ctx.lineWidth = layout.sizeScale;
+            ctx.strokeRect(photoX + 2 * layout.sizeScale, photoY + 2 * layout.sizeScale, photoWidth - 4 * layout.sizeScale, photoHeight - 4 * layout.sizeScale);
+          }
         }
       }
     });
 
-    ctx.textAlign = "center";
-    ctx.fillStyle = frame.ink;
-    ctx.font = "italic " + Math.round(54 * layout.sizeScale) + 'px "Playfair Display", Georgia, serif';
-    ctx.fillText("thePhoto's", layout.brandX, layout.brandY);
-    ctx.fillStyle = frame.accent;
-    ctx.font = captionFont;
-    lines.forEach((line, index) => {
-      ctx.fillText(line, layout.brandX, layout.captionY + index * layout.captionLineHeight, layout.captionMaxWidth);
-    });
+    if (!isCustomFrame && frameImage) {
+      drawFrameOverlay(ctx, frameImage, {
+        x: 0,
+        y: 0,
+        width: layout.width,
+        height: layout.height,
+      }, "cover");
+    }
 
-    const dateText = config.showDate && capturedAt ? formatCaptureDate(capturedAt) : "";
-    if (dateText) {
+    if (!isCustomFrame) {
+      ctx.textAlign = "center";
       ctx.fillStyle = frame.ink;
-      ctx.globalAlpha = 0.72;
-      ctx.font = Math.max(10, Math.round(13 * layout.sizeScale)) + 'px "DM Mono", monospace';
-      ctx.fillText(dateText, layout.brandX, layout.dateY, layout.captionMaxWidth);
-      ctx.globalAlpha = 1;
+      ctx.font = "italic " + Math.round(54 * layout.sizeScale) + 'px "Playfair Display", Georgia, serif';
+      ctx.fillText("thePhoto's", layout.brandX, layout.brandY);
+      ctx.fillStyle = frame.accent;
+      ctx.font = captionFont;
+      lines.forEach((line, index) => {
+        ctx.fillText(line, layout.brandX, layout.captionY + index * layout.captionLineHeight, layout.captionMaxWidth);
+      });
+
+      const dateText = config.showDate && capturedAt ? formatCaptureDate(capturedAt) : "";
+      if (dateText) {
+        ctx.fillStyle = frame.ink;
+        ctx.globalAlpha = 0.72;
+        ctx.font = Math.max(10, Math.round(13 * layout.sizeScale)) + 'px "DM Mono", monospace';
+        ctx.fillText(dateText, layout.brandX, layout.dateY, layout.captionMaxWidth);
+        ctx.globalAlpha = 1;
+      }
     }
 
     const blob = await canvasToBlob(canvas);
