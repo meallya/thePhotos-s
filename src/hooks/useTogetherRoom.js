@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { captureSnapshot, createPhotoModel } from "../lib/photobooth.js";
+import { captureSnapshot, createPhotoModel, frames, normalizeFramePaper } from "../lib/photobooth.js";
 import {
   clearTogetherSession,
   closeTogetherRoom,
@@ -53,10 +53,19 @@ export default function useTogetherRoom() {
   const [countdownLabel, setCountdownLabel] = useState(null);
   const [screenFlash, setScreenFlash] = useState(false);
   const [pairs, setPairs] = useState([]);
+  const [frameId, setFrameId] = useState(frames[0].id);
+  const [framePaper, setFramePaper] = useState(null);
+  const [frameVersion, setFrameVersion] = useState(1);
 
   useEffect(() => {
     sessionRef.current = session;
   }, [session]);
+
+  const applyRoomFrame = useCallback((roomData) => {
+    if (roomData?.frameId) setFrameId(roomData.frameId);
+    if (roomData?.framePaper) setFramePaper(roomData.framePaper);
+    if (typeof roomData?.frameVersion === "number") setFrameVersion(roomData.frameVersion);
+  }, []);
 
   const stopPeerConnection = useCallback(() => {
     pendingIceCandidatesRef.current = [];
@@ -500,14 +509,17 @@ export default function useTogetherRoom() {
         audioEnabled: micEnabled,
         callActive: callEnabled,
       });
-      if (mountedRef.current) setRoom(res.room);
+      if (mountedRef.current) {
+        setRoom(res.room);
+        applyRoomFrame(res.room);
+      }
     } catch (err) {
       if (mountedRef.current) {
         setReady(!next);
         setRoomError(err.message);
       }
     }
-  }, [callEnabled, cameraEnabled, micEnabled, ready]);
+  }, [applyRoomFrame, callEnabled, cameraEnabled, micEnabled, ready]);
 
   const handleCreateRoom = useCallback(async ({ name, photoCount }) => {
     setBusy(true);
@@ -525,6 +537,7 @@ export default function useTogetherRoom() {
       saveTogetherSession(nextSession);
       setSession(nextSession);
       setRoom(data.room);
+      applyRoomFrame(data.room);
       setPairs(Array.from({ length: data.room.photoCount }, () => ({ host: null, guest: null })));
       submittedCapturesRef.current.clear();
       downloadedPhotosRef.current.clear();
@@ -535,7 +548,7 @@ export default function useTogetherRoom() {
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [applyRoomFrame]);
 
   const handleJoinRoom = useCallback(async ({ invitationCode, name }) => {
     setBusy(true);
@@ -552,6 +565,7 @@ export default function useTogetherRoom() {
       saveTogetherSession(nextSession);
       setSession(nextSession);
       setRoom(data.room);
+      applyRoomFrame(data.room);
       setPairs(Array.from({ length: data.room.photoCount }, () => ({ host: null, guest: null })));
       submittedCapturesRef.current.clear();
       downloadedPhotosRef.current.clear();
@@ -562,7 +576,7 @@ export default function useTogetherRoom() {
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [applyRoomFrame]);
 
   const exitRoom = useCallback(async ({ closeForAll = false } = {}) => {
     const active = sessionRef.current;
@@ -612,12 +626,50 @@ export default function useTogetherRoom() {
         );
       }
       setRoom(res.room);
+      applyRoomFrame(res.room);
       return true;
     } catch (err) {
       setRoomError(err.message);
       return false;
     }
-  }, []);
+  }, [applyRoomFrame]);
+
+const updateFrame = useCallback(async (nextFrameId, nextFramePaper) => {
+    const active = sessionRef.current;
+    if (!active || active.role !== "host") return false;
+    setRoomError("");
+    let currentFrameVersion = frameVersion;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const res = await sendHeartbeat({
+          roomId: active.roomId,
+          token: active.token,
+          ready,
+          videoEnabled: cameraEnabled,
+          audioEnabled: micEnabled,
+          callActive: callActive,
+          frameId: nextFrameId,
+          framePaper: nextFramePaper,
+          frameVersion: currentFrameVersion,
+        });
+        if (mountedRef.current) {
+          setRoom(res.room);
+          applyRoomFrame(res.room);
+        }
+        return true;
+      } catch (err) {
+        if (err.code === "STALE_FRAME_VERSION" && attempt === 0) {
+          if (room?.frameVersion) {
+            currentFrameVersion = room.frameVersion;
+            continue;
+          }
+        }
+        if (mountedRef.current) setRoomError(err.message);
+        return false;
+      }
+    }
+    return false;
+  }, [applyRoomFrame, callEnabled, cameraEnabled, frameVersion, micEnabled, ready, room?.frameVersion]);
 
   // Poll authoritative room state & WebRTC signals
   useEffect(() => {
@@ -632,6 +684,7 @@ export default function useTogetherRoom() {
         if (res.offsetMs !== null) serverOffsetRef.current = res.offsetMs;
         countdownStatusRef.current = res.room?.countdown?.status ?? null;
         setRoom(res.room);
+        applyRoomFrame(res.room);
 
         if (
           callEnabled &&
@@ -703,6 +756,7 @@ export default function useTogetherRoom() {
       if (timerId) window.clearTimeout(timerId);
     };
   }, [
+    applyRoomFrame,
     callEnabled,
     initiateOffer,
     session,
@@ -830,6 +884,8 @@ export default function useTogetherRoom() {
     screenFlash,
     pairs,
     setPairs,
+    frameId,
+    framePaper,
     createRoom: handleCreateRoom,
     joinRoom: handleJoinRoom,
     exitRoom,
@@ -842,6 +898,7 @@ export default function useTogetherRoom() {
     toggleMirror,
     toggleReady,
     triggerCountdown,
+    updateFrame,
     clearError: () => setRoomError(""),
   };
 }

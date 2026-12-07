@@ -7,10 +7,13 @@ import {
   formatCaptureDate,
   loadCustomFrame,
   loadPhotoImage,
+  mapSlotsToCanvas,
   normalizeFramePaper,
   normalizePhoto,
   normalizePhotoCount,
   resolveFramePaper,
+  resolveFrameSlots,
+  computeContentBBox,
 } from "./photobooth.js";
 
 export function calculateCoupleStripLayout({
@@ -116,6 +119,15 @@ export function calculateCoupleStripLayout({
   };
 }
 
+export function assignTogetherSlots(slots, pairCount) {
+  if (!slots || !slots.length) return null;
+  return slots.map((slot, i) => ({
+    ...slot,
+    pairIndex: Math.floor(i / 2),
+    role: i % 2 === 0 ? "host" : "guest",
+  }));
+}
+
 function wrapText(ctx, text, maxWidth) {
   const words = text.trim().split(/\s+/).filter(Boolean);
   if (!words.length) return [""];
@@ -193,6 +205,11 @@ export async function renderCouplePhotoStrip({
 
   const isCustomFrame = frame.isCustom && frame.slots && frame.slots.length > 0;
 
+  let contentBBox = null;
+  let canvasSlots = null;
+  let customCanvasWidth = 0;
+  let customCanvasHeight = 0;
+
   const [loadedPairs, frameImage] = await Promise.all([
     Promise.all(
       pairs.map(async (pair, idx) => {
@@ -212,10 +229,27 @@ export async function renderCouplePhotoStrip({
       : Promise.resolve(null),
   ]);
 
+  if (isCustomFrame && frameImage) {
+    contentBBox = frameImage._contentBBox;
+    if (contentBBox) {
+      customCanvasWidth = contentBBox.right - contentBBox.left + 1;
+      customCanvasHeight = contentBBox.bottom - contentBBox.top + 1;
+      canvasSlots = assignTogetherSlots(
+        mapSlotsToCanvas(frame.slots, contentBBox),
+        pairs.length,
+      );
+    }
+  }
+
   const canvas = document.createElement("canvas");
   try {
-    canvas.width = dimensions.width;
-    canvas.height = dimensions.height;
+    if (isCustomFrame && contentBBox) {
+      canvas.width = Math.round(customCanvasWidth * exportScale);
+      canvas.height = Math.round(customCanvasHeight * exportScale);
+    } else {
+      canvas.width = dimensions.width;
+      canvas.height = dimensions.height;
+    }
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("Could not create a canvas for the couple strip.");
 
@@ -223,7 +257,15 @@ export async function renderCouplePhotoStrip({
     ctx.imageSmoothingEnabled = true;
     if ("imageSmoothingQuality" in ctx) ctx.imageSmoothingQuality = smoothing;
 
-    if (isCustomFrame && frameImage) {
+    if (isCustomFrame && frameImage && contentBBox) {
+      ctx.drawImage(
+        frameImage,
+        0,
+        0,
+        customCanvasWidth,
+        customCanvasHeight,
+      );
+    } else if (isCustomFrame && frameImage) {
       drawFrameOverlay(ctx, frameImage, {
         x: 0,
         y: 0,
@@ -247,11 +289,16 @@ export async function renderCouplePhotoStrip({
       }
     }
 
-    const photoSlots = isCustomFrame ? frame.slots : layout.photoSlots;
+    const effectiveSlots = canvasSlots ?? resolveFrameSlots({
+      frame,
+      config,
+      photoCount: pairs.length * 2,
+      captionLineCount: lines.length,
+    });
     const borderStyle = paper.borderStyle;
     const borderSize = borderStyle === "none" ? 0 : borderStyle === "thin" ? 1 : borderStyle === "double" ? 5 : 3;
 
-    for (const slot of photoSlots) {
+    for (const slot of effectiveSlots) {
       const pairIndex = slot.pairIndex ?? 0;
       const role = slot.role ?? "host";
       const pairData = loadedPairs[pairIndex];
@@ -295,16 +342,16 @@ export async function renderCouplePhotoStrip({
       }
     }
 
-    if (!isCustomFrame && frameImage) {
-      drawFrameOverlay(ctx, frameImage, {
-        x: 0,
-        y: 0,
-        width: layout.width,
-        height: layout.height,
-      }, "cover");
-    }
-
     if (!isCustomFrame) {
+      if (frameImage) {
+        drawFrameOverlay(ctx, frameImage, {
+          x: 0,
+          y: 0,
+          width: layout.width,
+          height: layout.height,
+        }, "cover");
+      }
+
       ctx.textAlign = "center";
       ctx.fillStyle = frame.ink;
       ctx.font = 'italic 48px "Playfair Display", Georgia, serif';
@@ -353,7 +400,11 @@ export async function renderCouplePhotoStrip({
       );
     });
 
-    return { blob, width: dimensions.width, height: dimensions.height };
+    return {
+      blob,
+      width: isCustomFrame && contentBBox ? canvas.width : dimensions.width,
+      height: isCustomFrame && contentBBox ? canvas.height : dimensions.height,
+    };
   } finally {
     canvas.width = 0;
     canvas.height = 0;

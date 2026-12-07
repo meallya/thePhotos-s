@@ -26,6 +26,7 @@ export default function PhotoCustomizationPage({
   exportedPreviewUrl,
   stripLoading,
   stripError,
+  stripWarning,
   exporting,
   exportReady,
   filter,
@@ -228,6 +229,13 @@ export default function PhotoCustomizationPage({
               >
                 TRY AGAIN
               </button>
+            </div>
+          )}
+          {stripWarning && (
+            <div className="final-strip-warning">
+              <p className="warning-message" role="alert">
+                {stripWarning}
+              </p>
             </div>
           )}
           <div className="customization-export">

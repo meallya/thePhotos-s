@@ -27,6 +27,8 @@ export default function TogetherMode() {
     screenFlash,
     pairs,
     setPairs,
+    frameId,
+    framePaper,
     createRoom,
     joinRoom,
     exitRoom,
@@ -38,6 +40,7 @@ export default function TogetherMode() {
     toggleMirror,
     toggleReady,
     triggerCountdown,
+    updateFrame,
   } = useTogetherRoom();
 
   if (!session || !room) {
@@ -64,6 +67,10 @@ export default function TogetherMode() {
         pairs={pairs}
         onPairsChange={setPairs}
         onBackToBooth={() => setSubpage("booth")}
+        frameId={frameId}
+        framePaper={framePaper}
+        updateFrame={updateFrame}
+        isHost={session?.role === "host"}
       />
     );
   }
@@ -99,6 +106,8 @@ export default function TogetherMode() {
       onLeaveRoom={() => exitRoom({ closeForAll: false })}
       onCloseRoom={() => exitRoom({ closeForAll: true })}
       onOpenCustomize={() => setSubpage("customize")}
+      frameId={frameId}
+      framePaper={framePaper}
     />
   );
 }

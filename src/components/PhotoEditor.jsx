@@ -155,6 +155,9 @@ export default function PhotoEditor({
             <EditSlider label="Focal position · horizontal" value={photo.edits.cropX} min={0} max={100} suffix="%" onChange={(value) => update({ cropX: value })} />
             <EditSlider label="Focal position · vertical" value={photo.edits.cropY} min={0} max={100} suffix="%" onChange={(value) => update({ cropY: value })} />
             <EditSlider label="Crop zoom" value={photo.edits.zoom} min={100} max={200} suffix="%" onChange={(value) => update({ zoom: value })} />
+            <EditSlider label="Reframe zoom" value={photo.edits.crop?.zoom ?? 100} min={100} max={300} suffix="%" onChange={(value) => update({ crop: { ...(photo.edits.crop || {}), zoom: value } })} />
+            <EditSlider label="Reframe pan X" value={photo.edits.crop?.x ?? 50} min={0} max={100} suffix="%" onChange={(value) => update({ crop: { ...(photo.edits.crop || {}), x: value } })} />
+            <EditSlider label="Reframe pan Y" value={photo.edits.crop?.y ?? 50} min={0} max={100} suffix="%" onChange={(value) => update({ crop: { ...(photo.edits.crop || {}), y: value } })} />
           </div>
 
           {!filterSupport && (

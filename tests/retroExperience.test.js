@@ -20,15 +20,18 @@ test("retro camera uses the existing camera stream, countdown, capture flash, an
   assert.match(page, /filterStyle=\{filterStyle\}/);
   assert.match(page, /onClick=\{onCameraAction\}/);
   assert.match(app, /onCameraAction=\{runSession\}/);
-  assert.match(app, /onCustomize=\{\(\) => setPage\("customize"\)\}/);
+  assert.match(app, /onCustomize=\{\(\) => setSoloStep\("edit"\)\}/);
   assert.match(camera, /ref=\{videoRef\}/);
   assert.match(camera, /capturedPreview\.original/);
   assert.match(camera, /setTimeout\(\(\) => setBriefPreview\(null\), 620\)/);
   assert.match(styles, /aspect-ratio:\s*4\s*\/\s*3/);
   assert.match(styles, /object-fit:\s*contain/);
   assert.match(styles, /\.retro-camera-screen\.is-flashing::after/);
-  assert.match(app, /const completed = await runPhotoSession\(\s*videoRef\.current,\s*selectedPhotoCount,?\s*\)/);
+  assert.match(app, /const completed = await runPhotoSession\(\s*videoRef\.current,\s*effectivePhotoCount,?\s*\)/);
   assert.match(app, /stopCamera\(\)/);
+  assert.match(app, /effectivePhotoCount/);
+  assert.match(app, /photoCount=\{effectivePhotoCount\}/);
+  assert.match(app, /lockPhotoCount=\{selectedFrame\.isCustom\}/);
 });
 
 test("captured photo results are hidden until capture and retake activity finish", () => {
@@ -74,6 +77,12 @@ test("paper swatches stay square and frame selection uses one outer card", () =>
   assert.match(styles, /\.frame-selected-mark \{[^}]*border: 0; background: transparent/);
   assert.match(styles, /\.paper-color-swatch \{[^}]*border-radius: 0/);
   assert.match(styles, /\.paper-color-option\.selected::after \{[^}]*content: "✓"/);
+});
+
+test("photo count selector locks when frame determines capture count", () => {
+  const page = read("src/components/PhotoboothPage.jsx");
+  assert.match(page, /lockPhotoCount = false/);
+  assert.match(page, /const photoCountLocked = lockPhotoCount \|\| busy \|\| shots\.length > 0/);
 });
 
 test("captured photo previews preserve their full aspect ratio across layouts", () => {
@@ -186,7 +195,7 @@ test("homepage hero uses layered camera and vinyl artwork without replacing the 
 
   assert.ok(app.indexOf("<PhotoboothHero />") < app.indexOf("<SoundtrackPanel"));
   assert.ok(app.indexOf("<SoundtrackPanel") < app.indexOf("<PhotoboothPage"));
-  assert.match(app, /key="shared-soundtrack"/);
+  assert.match(app, /key="shared-soundtrack(-capture|-edit)?"/);
   assert.doesNotMatch(app, /homepage-artwork-panel|<HeroArtwork/);
   assert.match(heroCopy, /Four moments\./);
   assert.match(heroCopy, /One little keepsake\./);

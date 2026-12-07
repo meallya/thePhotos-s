@@ -23,9 +23,27 @@ export default function TogetherCustomization({
   pairs,
   onPairsChange,
   onBackToBooth,
+  frameId,
+  framePaper: initialFramePaper,
+  updateFrame,
+  isHost,
 }) {
-  const [frame, setFrame] = useState(frames[0]);
-  const [framePaper, setFramePaper] = useState({ ...DEFAULT_FRAME_PAPER });
+  const frame = frames.find((f) => f.id === frameId) || frames[0];
+  const photoCount = pairs.length * 2;
+
+  const isFrameCompatible = (candidate) => {
+    if (!candidate.isCustom) return true;
+    if (!candidate.slots || !candidate.slots.length) return false;
+    return candidate.slots.length === photoCount;
+  };
+
+  const frameDisabled = (candidate) => !isFrameCompatible(candidate);
+  const frameNote = (candidate) => {
+    if (!candidate.isCustom) return null;
+    if (!candidate.slots || !candidate.slots.length) return "needs photo slots";
+    return candidate.slots.length === photoCount ? null : `needs ${photoCount} photos`;
+  };
+  const [framePaper, setFramePaper] = useState(initialFramePaper || { ...DEFAULT_FRAME_PAPER });
   const [globalFilter, setGlobalFilter] = useState({ ...DEFAULT_GLOBAL_FILTER });
   const [caption, setCaption] = useState("miles apart, same frame");
   const [layout, setLayout] = useState("vertical");
@@ -105,6 +123,32 @@ export default function TogetherCustomization({
     if (stripUrl) URL.revokeObjectURL(stripUrl);
   }, [stripUrl]);
 
+  const handleFrameChange = useCallback(async (nextFrame) => {
+    if (!isHost || !updateFrame) return;
+    if (!isFrameCompatible(nextFrame)) return;
+    const nextFramePaper = normalizeFramePaper({ ...framePaper, paperColor: "palette" });
+    const ok = await updateFrame(nextFrame.id, nextFramePaper);
+    if (ok) {
+      setFramePaper(nextFramePaper);
+    }
+  }, [isHost, updateFrame, framePaper, isFrameCompatible]);
+
+  const handleFramePaperChange = useCallback(async (patch) => {
+    const nextFramePaper = normalizeFramePaper({ ...framePaper, ...patch });
+    setFramePaper(nextFramePaper);
+    if (isHost && updateFrame) {
+      await updateFrame(frameId, nextFramePaper);
+    }
+  }, [frameId, framePaper, isHost, updateFrame]);
+
+  const handleFramePaperReset = useCallback(async () => {
+    const nextFramePaper = { ...DEFAULT_FRAME_PAPER };
+    setFramePaper(nextFramePaper);
+    if (isHost && updateFrame) {
+      await updateFrame(frameId, nextFramePaper);
+    }
+  }, [frameId, isHost, updateFrame]);
+
   const updatePhotoEdit = (photoId, patch) => {
     onPairsChange((current) =>
       current.map((pair) => ({
@@ -183,14 +227,15 @@ export default function TogetherCustomization({
             <FramePicker
               frames={frames}
               selectedFrame={frame}
-              onChange={(nextFrame) => {
-                setFrame(nextFrame);
-                setFramePaper((current) =>
-                  normalizeFramePaper({ ...current, paperColor: "palette" }),
-                );
-              }}
+              onChange={handleFrameChange}
               label="Couple photo strip frame"
+              disabled={!isHost}
+              frameDisabled={frameDisabled}
+              frameNote={frameNote}
             />
+            {!isHost && (
+              <p className="together-frame-note">Frame is set by the host.</p>
+            )}
           </section>
 
           <section aria-label="Couple strip film preset">
@@ -202,14 +247,18 @@ export default function TogetherCustomization({
             />
           </section>
 
-          <details className="customization-disclosure">
-            <summary>Paper color, texture &amp; border</summary>
+<details className="customization-disclosure">
+            <summary>Paper color, texture & border</summary>
             <FramePaperSettings
               framePaper={framePaper}
               currentFrame={frame}
-              onChange={(patch) => setFramePaper((c) => normalizeFramePaper({ ...c, ...patch }))}
-              onReset={() => setFramePaper({ ...DEFAULT_FRAME_PAPER })}
+              onChange={handleFramePaperChange}
+              onReset={handleFramePaperReset}
+              disabled={!isHost}
             />
+            {!isHost && (
+              <p className="together-frame-note">Paper settings are set by the host.</p>
+            )}
           </details>
 
           <label className="caption-label" htmlFor="together-caption">

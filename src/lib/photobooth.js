@@ -96,6 +96,7 @@ export const DEFAULT_PHOTO_EDITS = Object.freeze({
   cropX: 50,
   cropY: 50,
   zoom: 100,
+  crop: null,
 });
 
 const FILTER_IDS = new Set(filters.map((filter) => filter.id));
@@ -186,6 +187,7 @@ export function normalizePhotoEdits(edits = {}) {
     cropX: Math.round(clamp(edits.cropX, 0, 100, DEFAULT_PHOTO_EDITS.cropX)),
     cropY: Math.round(clamp(edits.cropY, 0, 100, DEFAULT_PHOTO_EDITS.cropY)),
     zoom: Math.round(clamp(edits.zoom, 100, 200, DEFAULT_PHOTO_EDITS.zoom)),
+    crop: edits.crop && typeof edits.crop === "object" ? { ...edits.crop } : null,
   };
 }
 
@@ -213,7 +215,7 @@ export function normalizePhoto(photo, index = 0) {
 
 export function normalizePhotos(photos = []) {
   return Array.isArray(photos)
-    ? photos.slice(0, shotCount).map((photo, index) => normalizePhoto(photo, index))
+    ? photos.map((photo, index) => normalizePhoto(photo, index))
     : [];
 }
 
@@ -319,6 +321,22 @@ export function calculateCoverCrop(imageWidth, imageHeight, targetWidth, targetH
   };
 }
 
+export function coverRect(imgW, imgH, slotW, slotH, { zoom = 1, x = 0, y = 0 } = {}) {
+  const z = Math.max(1, Number(zoom) || 1);
+  let sw = slotW / z;
+  let sh = slotH / z;
+  const scaleToFit = Math.min(imgW / sw, imgH / sh, 1);
+  sw *= scaleToFit;
+  sh *= scaleToFit;
+  const maxX = Math.max(0, imgW - sw);
+  const maxY = Math.max(0, imgH - sh);
+  const cx = clamp(x, 0, 100);
+  const cy = clamp(y, 0, 100);
+  const sx = Math.round(clamp((maxX * cx) / 100, 0, maxX));
+  const sy = Math.round(clamp((maxY * cy) / 100, 0, maxY));
+  return { sx, sy, sw: Math.round(sw), sh: Math.round(sh) };
+}
+
 export function calculateStripLayout({
   layout = DEFAULT_STRIP_CONFIG.layout,
   stripSize = DEFAULT_STRIP_CONFIG.stripSize,
@@ -404,6 +422,36 @@ export function calculateStripLayout({
   };
 }
 
+export function resolveFrameSlots({
+  frame,
+  config = DEFAULT_STRIP_CONFIG,
+  photoCount = shotCount,
+  captionLineCount = 1,
+}) {
+  if (frame.isCustom) {
+    if (frame.slots && frame.slots.length > 0) {
+      return frame.slots;
+    }
+    // Custom frame without hardcoded slots: detected dynamically at render time.
+    // Return empty array so caller falls back to selectedPhotoCount until detected.
+    return [];
+  }
+  const layout = calculateStripLayout({
+    ...config,
+    photoCount,
+    captionLineCount,
+  });
+  return layout.photoSlots;
+}
+
+export function computeMedianSlotRatio(slots) {
+  if (!slots || !slots.length) return null;
+  const ratios = slots.map((s) => s.width / Math.max(1, s.height));
+  ratios.sort((a, b) => a - b);
+  const mid = Math.floor(ratios.length / 2);
+  return ratios.length % 2 === 0 ? (ratios[mid - 1] + ratios[mid]) / 2 : ratios[mid];
+}
+
 export function formatCaptureDate(value) {
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return "";
@@ -444,14 +492,110 @@ export function loadCustomFrame(src) {
         }
       }
       ctx.putImageData(imageData, 0, 0);
+      const contentBBox = computeContentBBox(imageData);
       const processed = new Image();
-      processed.onload = () => resolve(processed);
+      processed.onload = () => {
+        const detectedSlots = detectFrameSlots(imageData);
+        processed._detectedSlots = detectedSlots;
+        processed._contentBBox = contentBBox;
+        resolve(processed);
+      };
       processed.onerror = () => reject(new Error("Failed to create processed custom frame."));
       processed.src = canvas.toDataURL("image/png");
     };
     image.onerror = () => reject(new Error("A custom frame could not be loaded."));
     image.src = src;
   });
+}
+
+export function detectFrameSlots(imageData) {
+  const { data, width, height } = imageData;
+  const minArea = Math.ceil(width * height * 0.01);
+  const visited = new Uint8Array(width * height);
+  const slots = [];
+
+  for (let startY = 0; startY < height; startY += 1) {
+    for (let startX = 0; startX < width; startX += 1) {
+      const startIdx = startY * width + startX;
+      if (visited[startIdx] || data[startIdx * 4 + 3] >= 16) continue;
+
+      const queue = [{ x: startX, y: startY }];
+      let minX = width;
+      let minY = height;
+      let maxX = 0;
+      let maxY = 0;
+      let pixelCount = 0;
+      let touchesEdge = false;
+
+      while (queue.length > 0) {
+        const { x: cx, y: cy } = queue.shift();
+        if (cx < 0 || cx >= width || cy < 0 || cy >= height) continue;
+        const cidx = cy * width + cx;
+        if (visited[cidx] || data[cidx * 4 + 3] >= 16) continue;
+
+        visited[cidx] = 1;
+        pixelCount += 1;
+        if (cx < minX) minX = cx;
+        if (cy < minY) minY = cy;
+        if (cx > maxX) maxX = cx;
+        if (cy > maxY) maxY = cy;
+        if (cx === 0 || cx === width - 1 || cy === 0 || cy === height - 1) {
+          touchesEdge = true;
+        }
+
+        queue.push({ x: cx + 1, y: cy });
+        queue.push({ x: cx - 1, y: cy });
+        queue.push({ x: cx, y: cy + 1 });
+        queue.push({ x: cx, y: cy - 1 });
+      }
+
+      if (touchesEdge || pixelCount < minArea) continue;
+
+      const boxWidth = maxX - minX + 1;
+      const boxHeight = maxY - minY + 1;
+
+      slots.push({
+        x: minX,
+        y: minY,
+        width: boxWidth,
+        height: boxHeight,
+      });
+    }
+  }
+
+  slots.sort((a, b) => a.y - b.y || a.x - b.x);
+  return slots;
+}
+
+export function computeContentBBox(imageData) {
+  const { data, width, height } = imageData;
+  let minX = width;
+  let minY = height;
+  let maxX = 0;
+  let maxY = 0;
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const idx = (y * width + x) * 4;
+      if (data[idx + 3] > 16) {
+        if (x < minX) minX = x;
+        if (y < minY) minY = y;
+        if (x > maxX) maxX = x;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  if (maxX < minX || maxY < minY) return null;
+  return { left: minX, top: minY, right: maxX, bottom: maxY };
+}
+
+export function mapSlotsToCanvas(slots, contentBBox) {
+  if (!contentBBox || !slots || !slots.length) return slots || [];
+  return slots.map((slot) => ({
+    x: Math.max(0, slot.x - contentBBox.left),
+    y: Math.max(0, slot.y - contentBBox.top),
+    width: slot.width,
+    height: slot.height,
+  }));
 }
 
 export function drawFrameOverlay(ctx, image, target, scaleMode = "contain") {
@@ -513,17 +657,28 @@ export function drawPhotoToCanvas(ctx, image, target, edits = DEFAULT_PHOTO_EDIT
     : sourceEdits;
   const globalX = clamp(globalCrop.cropX, 0, 100, 50);
   const globalY = clamp(globalCrop.cropY, 0, 100, 50);
-  const cropX = clamp(50 + normalized.cropX - 50 + globalX - 50, 0, 100, 50);
-  const cropY = clamp(50 + normalized.cropY - 50 + globalY - 50, 0, 100, 50);
-  const crop = calculateCoverCrop(
-    image.naturalWidth || image.width,
-    image.naturalHeight || image.height,
-    target.width,
-    target.height,
-    cropX,
-    cropY,
-    normalized.zoom,
-  );
+  let crop;
+  if (normalized.crop) {
+    crop = coverRect(
+      image.naturalWidth || image.width,
+      image.naturalHeight || image.height,
+      target.width,
+      target.height,
+      { zoom: normalized.crop.zoom ?? 1, x: normalized.crop.x ?? 0, y: normalized.crop.y ?? 0 },
+    );
+  } else {
+    const cropX = clamp(50 + normalized.cropX - 50 + globalX - 50, 0, 100, 50);
+    const cropY = clamp(50 + normalized.cropY - 50 + globalY - 50, 0, 100, 50);
+    crop = calculateCoverCrop(
+      image.naturalWidth || image.width,
+      image.naturalHeight || image.height,
+      target.width,
+      target.height,
+      cropX,
+      cropY,
+      normalized.zoom,
+    );
+  }
   const supportsFilters = "filter" in ctx;
   ctx.save();
   ctx.beginPath();
@@ -609,6 +764,7 @@ export async function renderPhotoStrip({
   capturedAt = null,
   config = DEFAULT_STRIP_CONFIG,
   globalFilter = null,
+  canvasFactory = () => document.createElement("canvas"),
 }) {
   const photos = normalizePhotos(shots);
   if (!photos.length) return null;
@@ -621,42 +777,153 @@ export async function renderPhotoStrip({
   });
   const frame = resolveFramePaper(baseFrame, paper);
   const normalizedCaption = caption.slice(0, 48);
-  const baseLayout = calculateStripLayout({ ...config, photoCount: photos.length });
-  if (document.fonts?.load) {
-    await Promise.all([
-      document.fonts.load("italic " + Math.round(54 * baseLayout.sizeScale) + 'px "Playfair Display"'),
-      document.fonts.load(Math.round(22 * baseLayout.sizeScale) + 'px "DM Mono"'),
-    ]);
+  const isCustomFrame = frame.isCustom && frame.overlayPath;
+
+  let frameSlots = [];
+  let frameImage = null;
+  let images = [];
+
+  if (isCustomFrame) {
+    const imagesPromise = Promise.all(photos.map((photo) => loadPhotoImage(photo.original)));
+    const frameImagePromise = loadCustomFrame(frame.overlayPath).catch(() => {
+      throw new Error("The selected custom frame PNG could not be loaded.");
+    });
+    const [loadedImages, loadedFrameImage] = await Promise.all([imagesPromise, frameImagePromise]);
+    images = loadedImages;
+    frameImage = loadedFrameImage;
+    if (frame.slots && frame.slots.length > 0) {
+      frameSlots = frame.slots;
+    } else if (frameImage._detectedSlots && frameImage._detectedSlots.length > 0) {
+      frameSlots = frameImage._detectedSlots;
+    }
+    if (frameSlots.length === 0 || frameSlots.length > 8) {
+      throw new Error(`Custom frame must have between 1 and 8 photo slots, found ${frameSlots.length}.`);
+    }
+    if (frameSlots.length !== photos.length) {
+      throw new Error(`Custom frame has ${frameSlots.length} photo slots but ${photos.length} photos were captured.`);
+    }
+
+    const contentBBox = frameImage._contentBBox;
+    if (contentBBox) {
+      const cropWidth = contentBBox.right - contentBBox.left + 1;
+      const cropHeight = contentBBox.bottom - contentBBox.top + 1;
+      const cropCanvas = canvasFactory();
+      cropCanvas.width = cropWidth;
+      cropCanvas.height = cropHeight;
+      const cropCtx = cropCanvas.getContext("2d");
+      if (cropCtx) {
+        cropCtx.drawImage(
+          frameImage,
+          contentBBox.left,
+          contentBBox.top,
+          cropWidth,
+          cropHeight,
+          0,
+          0,
+          cropWidth,
+          cropHeight,
+        );
+        const cropped = new Image();
+        await new Promise((resolve, reject) => {
+          cropped.onload = resolve;
+          cropped.onerror = reject;
+          cropped.src = cropCanvas.toDataURL("image/png");
+        });
+        frameImage = cropped;
+        frameSlots = mapSlotsToCanvas(frameSlots, contentBBox);
+      }
+    }
+  } else {
+    images = await Promise.all(photos.map((photo) => loadPhotoImage(photo.original)));
   }
 
-  const captionFont = Math.max(13, Math.round(22 * baseLayout.sizeScale)) + 'px "DM Mono", monospace';
-  const measureCanvas = document.createElement("canvas");
-  const measureContext = measureCanvas.getContext("2d");
-  if (!measureContext) throw new Error("Could not measure the photo strip caption.");
-  measureContext.font = captionFont;
-  const lines = wrapText(measureContext, normalizedCaption, baseLayout.captionMaxWidth);
-  const layout = calculateStripLayout({
-    ...config,
-    photoCount: photos.length,
-    captionLineCount: lines.length,
-  });
-  const dimensions = calculateExportDimensions(layout, config.exportScale);
-  const smoothing = EXPORT_QUALITIES.has(config.exportQuality) ? config.exportQuality : "high";
-
-  const isCustomFrame = frame.isCustom && frame.slots && frame.slots.length > 0;
-
-  const [images, frameImage] = await Promise.all([
-    Promise.all(photos.map((photo) => loadPhotoImage(photo.original))),
-    isCustomFrame && frame.overlayPath
-      ? loadCustomFrame(frame.overlayPath).catch(() => {
-          throw new Error("The selected custom frame PNG could not be loaded.");
-        })
-      : Promise.resolve(null),
-  ]);
-
-  const canvas = document.createElement("canvas");
+  const measureCanvas = canvasFactory();
+  const canvas = canvasFactory();
 
   try {
+    if (isCustomFrame) {
+      const naturalWidth = frameImage.naturalWidth;
+      const naturalHeight = frameImage.naturalHeight;
+      const naturalMaxSide = Math.max(naturalWidth, naturalHeight);
+
+      const targetLongSide = 2400;
+      let exportScale = targetLongSide / naturalMaxSide;
+
+      const maxEdgeScale = MAX_EXPORT_EDGE / naturalMaxSide;
+      const maxPixelsScale = Math.sqrt(MAX_EXPORT_PIXELS / (frameImage.naturalWidth * frameImage.naturalHeight));
+      exportScale = Math.min(exportScale, maxEdgeScale, maxPixelsScale);
+      exportScale = Math.round(exportScale * 100) / 100;
+
+      const canvasWidth = Math.round(naturalWidth * exportScale);
+      const canvasHeight = Math.round(naturalHeight * exportScale);
+
+      if (canvasWidth > MAX_EXPORT_EDGE || canvasHeight > MAX_EXPORT_EDGE || canvasWidth * canvasHeight > MAX_EXPORT_PIXELS) {
+        throw new Error("This strip is too large to export safely. Choose a lower export resolution.");
+      }
+
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Could not create a canvas for this strip.");
+      ctx.imageSmoothingEnabled = true;
+      if ("imageSmoothingQuality" in ctx) ctx.imageSmoothingQuality = "high";
+
+      canvas.width = canvasWidth;
+      canvas.height = canvasHeight;
+      ctx.clearRect(0, 0, canvasWidth, canvasHeight);
+
+      images.forEach((image, index) => {
+        const photo = photos[index];
+        if (!image || !photo) return;
+        const slot = frameSlots[index];
+        if (!slot) return;
+
+        const expandedX = (slot.x - 2) * exportScale;
+        const expandedY = (slot.y - 2) * exportScale;
+        const expandedWidth = (slot.width + 4) * exportScale;
+        const expandedHeight = (slot.height + 4) * exportScale;
+
+        drawPhotoToCanvas(
+          ctx,
+          image,
+          { x: expandedX, y: expandedY, width: expandedWidth, height: expandedHeight },
+          photo.edits,
+          "high",
+          config,
+          globalFilter,
+        );
+      });
+
+      ctx.drawImage(frameImage, 0, 0, canvasWidth, canvasHeight);
+
+      const blob = await canvasToBlob(canvas);
+
+      const warning = naturalMaxSide < 1000
+        ? "Resolusi frame rendah, hasil export bisa kurang tajam."
+        : null;
+
+      return { blob, supportsFilters: true, warning };
+    }
+
+    const baseLayout = calculateStripLayout({ ...config, photoCount: photos.length });
+    if (document.fonts?.load) {
+      await Promise.all([
+        document.fonts.load("italic " + Math.round(54 * baseLayout.sizeScale) + 'px "Playfair Display"'),
+        document.fonts.load(Math.round(22 * baseLayout.sizeScale) + 'px "DM Mono"'),
+      ]);
+    }
+
+    const captionFont = Math.max(13, Math.round(22 * baseLayout.sizeScale)) + 'px "DM Mono", monospace';
+    const measureContext = measureCanvas.getContext("2d");
+    if (!measureContext) throw new Error("Could not measure the photo strip caption.");
+    measureContext.font = captionFont;
+    const lines = wrapText(measureContext, normalizedCaption, baseLayout.captionMaxWidth);
+    const layout = calculateStripLayout({
+      ...config,
+      photoCount: photos.length,
+      captionLineCount: lines.length,
+    });
+    const dimensions = calculateExportDimensions(layout, config.exportScale);
+    const smoothing = EXPORT_QUALITIES.has(config.exportQuality) ? config.exportQuality : "high";
+
     canvas.width = dimensions.width;
     canvas.height = dimensions.height;
     const ctx = canvas.getContext("2d");
@@ -665,14 +932,7 @@ export async function renderPhotoStrip({
     ctx.imageSmoothingEnabled = true;
     if ("imageSmoothingQuality" in ctx) ctx.imageSmoothingQuality = smoothing;
 
-    if (isCustomFrame && frameImage) {
-      drawFrameOverlay(ctx, frameImage, {
-        x: 0,
-        y: 0,
-        width: layout.width,
-        height: layout.height,
-      }, "cover");
-    } else {
+    if (!isCustomFrame) {
       ctx.fillStyle = frame.bg;
       ctx.fillRect(0, 0, layout.width, layout.height);
 
@@ -689,7 +949,12 @@ export async function renderPhotoStrip({
       }
     }
 
-    const photoSlots = isCustomFrame ? frame.slots : layout.photoSlots;
+    const photoSlots = resolveFrameSlots({
+      frame,
+      config,
+      photoCount: photos.length,
+      captionLineCount: lines.length,
+    });
     let supportsFilters = true;
     photoSlots.forEach((slot, index) => {
       const image = images[index];
@@ -746,7 +1011,7 @@ export async function renderPhotoStrip({
       }
     });
 
-    if (!isCustomFrame && frameImage) {
+    if (frameImage && !isCustomFrame) {
       drawFrameOverlay(ctx, frameImage, {
         x: 0,
         y: 0,
@@ -786,8 +1051,10 @@ export async function renderPhotoStrip({
   } finally {
     canvas.width = 0;
     canvas.height = 0;
-    measureCanvas.width = 0;
-    measureCanvas.height = 0;
+    if (measureCanvas) {
+      measureCanvas.width = 0;
+      measureCanvas.height = 0;
+    }
   }
 }
 

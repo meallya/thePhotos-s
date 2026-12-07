@@ -60,6 +60,8 @@ export default function PhotoboothPage({
   shutter = false,
   shots,
   photoCount,
+  lockPhotoCount = false,
+  customFrameRatio = null,
   onPhotoCountChange,
   sessionError,
   filterStyle,
@@ -76,7 +78,7 @@ export default function PhotoboothPage({
 }) {
   const busy = taking || developing || cameraOpening;
   const completedResultsVisible = showResult && !busy && retakeIndex === null;
-  const photoCountLocked = busy || shots.length > 0;
+  const photoCountLocked = lockPhotoCount || busy || shots.length > 0;
   const [cameraPopupOpen, setCameraPopupOpen] = useState(false);
   const openCameraButtonRef = useRef(null);
   const closeCameraButtonRef = useRef(null);
@@ -159,7 +161,10 @@ export default function PhotoboothPage({
                 </option>
               ))}
             </select>
-            {photoCountLocked && (
+            {lockPhotoCount && (
+              <small>Jumlah foto ditentukan oleh frame ({photoCount} slot).</small>
+            )}
+            {photoCountLocked && !lockPhotoCount && (
               <small>Start a new session to change the photo count.</small>
             )}
           </div>
@@ -311,6 +316,7 @@ export default function PhotoboothPage({
                     cameraFlipDisabled={busy}
                     flashDisabled={cameraOpening}
                     mirrorDisabled={busy}
+                    customFrameRatio={customFrameRatio}
                   />
 
                   {retakeIndex !== null && (

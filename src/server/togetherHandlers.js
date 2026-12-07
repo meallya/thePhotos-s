@@ -24,6 +24,13 @@ import {
   resolveInvitationConfig,
   resolveInvitationRegistry,
 } from "./invitations.js";
+import {
+  frames,
+  normalizeFramePaper,
+  DEFAULT_FRAME_PAPER,
+  FRAME_PAPER_COLORS,
+  FRAME_BORDER_STYLES,
+} from "../lib/photobooth.js";
 
 const ROOM_ID_RE = /^[A-Za-z0-9_-]{12,40}$/;
 const TOKEN_RE = /^[A-Za-z0-9_-]{24,128}$/;
@@ -37,6 +44,24 @@ const COUNTDOWN_STEPS = 3;
 
 const JPEG_MAGIC = Buffer.from([0xff, 0xd8, 0xff]);
 const PNG_MAGIC = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+
+const FRAME_ID_SET = new Set(frames.map((f) => f.id));
+const FRAME_PAPER_COLOR_IDS = new Set(FRAME_PAPER_COLORS.map((c) => c.id));
+const FRAME_BORDER_STYLE_IDS = new Set(FRAME_BORDER_STYLES.map((s) => s.id));
+
+function validateFrameId(frameId) {
+  if (typeof frameId !== "string" || !FRAME_ID_SET.has(frameId)) {
+    throw new ApiError(400, "Invalid frame identifier.", "INVALID_FRAME_ID");
+  }
+  return frameId;
+}
+
+function validateFramePaper(framePaper) {
+  if (!framePaper || typeof framePaper !== "object") {
+    return { ...DEFAULT_FRAME_PAPER };
+  }
+  return normalizeFramePaper(framePaper);
+}
 
 function sanitizeDisplayName(value, fallback) {
   if (typeof value !== "string") return fallback;
@@ -133,6 +158,9 @@ function buildRoomSnapshot(room, viewerRole, now = Date.now()) {
     countdown: room.countdown || null,
     captures: capturesSummary,
     invitationSyncPending: Boolean(room.invitationSheetSyncPending),
+    frameId: room.frameId,
+    framePaper: room.framePaper,
+    frameVersion: room.frameVersion || 1,
   };
 }
 
@@ -149,6 +177,8 @@ function requireMutationRoom(result) {
     SHOT_ALREADY_CAPTURED: [409, "This moment has already been captured.", "SHOT_ALREADY_CAPTURED"],
     SESSION_MISMATCH: [409, "Capture session does not match the active room session.", "SESSION_MISMATCH"],
     DUPLICATE_CAPTURE: [409, "Duplicate capture submission for this moment.", "DUPLICATE_CAPTURE"],
+    HOST_ONLY: [403, "Only the host can update frame settings.", "HOST_ONLY"],
+    STALE_FRAME_VERSION: [409, "Frame settings were updated by another request. Please try again.", "STALE_FRAME_VERSION"],
   };
   const [status, message, code] = errors[result.reason] || [
     409,
@@ -373,6 +403,8 @@ export function createTogetherHandlers({
     const hostId = generateOpaqueId("host");
     const photoCount = normalizePhotoCount(body.photoCount);
     const hostName = sanitizeDisplayName(body.name, "Partner A");
+    const frameId = frames[0].id;
+    const framePaper = validateFramePaper(undefined);
 
     const room = {
       roomId,
@@ -397,6 +429,9 @@ export function createTogetherHandlers({
       invitationHash,
       invitationClaimed: false,
       invitationSheetSyncPending: false,
+      frameId,
+      framePaper,
+      frameVersion: 1,
     };
 
     await store.createRoom(room);
@@ -545,8 +580,18 @@ export function createTogetherHandlers({
     for (const key of ["ready", "audioEnabled", "videoEnabled", "callActive"]) {
       if (typeof body[key] === "boolean") patch[key] = body[key];
     }
+    // Host-only frame updates with stale version protection
+    const expectedFrameVersion = room.frameVersion || 0;
+    if (role === "host") {
+      if (body.frameId !== undefined) {
+        patch.frameId = validateFrameId(body.frameId);
+      }
+      if (body.framePaper !== undefined) {
+        patch.framePaper = validateFramePaper(body.framePaper);
+      }
+    }
     const updatedRoom = requireMutationRoom(
-      await store.updateParticipantState(roomId, role, patch, now),
+      await store.updateParticipantState(roomId, role, patch, now, expectedFrameVersion),
     );
     await synchronizeInvitationStatus(updatedRoom, store, getInvitationRegistry());
     return sendApiJson(res, 200, {

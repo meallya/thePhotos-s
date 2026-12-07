@@ -85,11 +85,11 @@ export function fetchRoomState({ roomId, token }) {
   });
 }
 
-export function sendHeartbeat({ roomId, token, ready, audioEnabled, videoEnabled, callActive }) {
+export function sendHeartbeat({ roomId, token, ready, audioEnabled, videoEnabled, callActive, frameId, framePaper, frameVersion }) {
   return apiRequest("/api/together/heartbeat", {
     method: "POST",
     token,
-    body: { roomId, ready, audioEnabled, videoEnabled, callActive },
+    body: { roomId, ready, audioEnabled, videoEnabled, callActive, frameId, framePaper, frameVersion },
   });
 }
 

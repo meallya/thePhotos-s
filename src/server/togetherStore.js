@@ -82,8 +82,24 @@ if not participant then
   return {0, "NOT_FOUND"}
 end
 local patch = cjson.decode(ARGV[3])
+local expectedFrameVersion = tonumber(ARGV[4]) or 0
+-- Room-level fields (host-only: frameId, framePaper)
+local roomFields = { frameId = true, framePaper = true }
 for key, value in pairs(patch) do
-  participant[key] = value
+  if roomFields[key] then
+    if role ~= "host" then
+      return {0, "HOST_ONLY"}
+    end
+    if key == "frameId" or key == "framePaper" then
+      if expectedFrameVersion > 0 and room.frameVersion and expectedFrameVersion ~= room.frameVersion then
+        return {0, "STALE_FRAME_VERSION"}
+      end
+      room[key] = value
+      room.frameVersion = (room.frameVersion or 0) + 1
+    end
+  else
+    participant[key] = value
+  end
 end
 participant.connected = true
 participant.lastSeenAt = nowMs
@@ -334,12 +350,12 @@ export class UpstashTogetherStore {
     return parseRoomMutationResult(result);
   }
 
-  async updateParticipantState(roomId, role, patch, now = Date.now()) {
+  async updateParticipantState(roomId, role, patch, now = Date.now(), expectedFrameVersion = 0) {
     const result = await redisRequest(() =>
       this.redis.eval(
         UPDATE_PARTICIPANT_LUA,
         [this.roomKey(roomId)],
-        [String(now), role, JSON.stringify(patch)],
+        [String(now), role, JSON.stringify(patch), String(expectedFrameVersion)],
       ),
     );
     return parseRoomMutationResult(result);
@@ -489,15 +505,30 @@ export class MemoryTogetherStore {
     return { ok: true, room: structuredClone(room) };
   }
 
-  async updateParticipantState(roomId, role, patch, now = this.nowFn()) {
+  async updateParticipantState(roomId, role, patch, now = this.nowFn(), expectedFrameVersion = 0) {
     const room = this.purgeExpired(roomId, now);
     if (!room) return { ok: false, reason: "NOT_FOUND" };
     if (room.status === "closed") return { ok: false, reason: "CLOSED" };
     if (!room[role]) return { ok: false, reason: "NOT_FOUND" };
-    Object.assign(room[role], structuredClone(patch), {
-      connected: true,
-      lastSeenAt: now,
-    });
+    const roomFields = new Set(["frameId", "framePaper"]);
+    for (const [key, value] of Object.entries(patch)) {
+      if (roomFields.has(key)) {
+        if (role !== "host") {
+          return { ok: false, reason: "HOST_ONLY" };
+        }
+        if (key === "frameId" || key === "framePaper") {
+          if (expectedFrameVersion > 0 && room.frameVersion && expectedFrameVersion !== room.frameVersion) {
+            return { ok: false, reason: "STALE_FRAME_VERSION" };
+          }
+          room[key] = value;
+          room.frameVersion = (room.frameVersion || 0) + 1;
+        }
+      } else {
+        room[role][key] = value;
+      }
+    }
+    room[role].connected = true;
+    room[role].lastSeenAt = now;
     if (
       room.countdown?.status === "counting" &&
       now >= room.countdown.captureAt + 12_000

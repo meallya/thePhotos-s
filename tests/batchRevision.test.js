@@ -351,25 +351,26 @@ test("frame paper color, texture, and border render identically in preview and P
   } finally { mock.restore(); }
 });
 
-test("two-page workflow keeps soundtrack shared and places capture and customization controls on their respective pages", () => {
+test("three-step solo workflow keeps soundtrack shared and places capture and customization controls on their respective steps", () => {
   const app = fs.readFileSync(path.join(root, "src/App.jsx"), "utf8");
   const photoboothPage = fs.readFileSync(path.join(root, "src/components/PhotoboothPage.jsx"), "utf8");
   const customizationPage = fs.readFileSync(path.join(root, "src/components/PhotoCustomizationPage.jsx"), "utf8");
+  const frameSelectionPage = fs.readFileSync(path.join(root, "src/components/FrameSelectionPage.jsx"), "utf8");
   const soundtrackPanel = fs.readFileSync(path.join(root, "src/components/SoundtrackPanel.jsx"), "utf8");
   const styleSheet = fs.readFileSync(path.join(root, "src/styles/photobooth.css"), "utf8");
-  assert.match(app, /const \[page, setPage\] = useState\("photobooth"\)/);
-  assert.match(app, /setPage\("customize"\)/);
-  assert.match(app, /onBack=\{\(\) => setPage\("photobooth"\)\}/);
+  assert.match(app, /const \[soloStep, setSoloStep\] = useState\("choose-frame"\)/);
+  assert.match(app, /setSoloStep\("capture"\)/);
+  assert.match(app, /setSoloStep\("edit"\)/);
   assert.match(app, /<SoundtrackPanel/);
+  assert.match(app, /<FrameSelectionPage/);
   assert.match(app, /<PhotoboothPage/);
   assert.match(app, /<PhotoCustomizationPage/);
   assert.equal((soundtrackPanel.match(/<audio\b/g) ?? []).length, 1);
   assert.match(soundtrackPanel, /<VinylPlayer isPlaying=\{isPlaying\} \/>/);
-  assert.ok(app.indexOf("<SoundtrackPanel />") < app.indexOf("<PhotoboothPage"));
-  assert.ok(app.indexOf("<PhotoboothPage") < app.indexOf("<PhotoCustomizationPage"));
-  assert.match(app, /key="shared-soundtrack"/);
-  assert.match(app, /page === "photobooth" \? " is-studio-split" : " is-customizing"/);
-  assert.match(styleSheet, /\.shared-soundtrack\.is-customizing \{ display: none; \}/);
+  assert.ok(app.indexOf("soloStep === \"choose-frame\"") < app.indexOf("soloStep === \"capture\""));
+  assert.ok(app.indexOf("soloStep === \"capture\"") < app.indexOf("soloStep === \"edit\""));
+  assert.match(app, /key="shared-soundtrack(-capture|-edit)?"/);
+  assert.match(styleSheet, /\.shared-soundtrack\.is-customizing \{[^}]*display: none;[^}]*\}/);
   assert.match(soundtrackPanel, /audioRef\.current\?\.pause\(\)/);
   assert.doesNotMatch(app, /spotifyInput|spotifyEmbed|setSpotifyPlayback/);
   assert.doesNotMatch(photoboothPage, /<GlobalFilterControls/);
@@ -377,9 +378,13 @@ test("two-page workflow keeps soundtrack shared and places capture and customiza
   assert.match(app, /filterStyle="none"/);
   assert.match(photoboothPage, /onCameraAction/);
   assert.match(app, /useState\(shotCount\)/);
-  assert.match(app, /runPhotoSession\(\s*videoRef\.current,\s*selectedPhotoCount,?\s*\)/);
+  assert.match(app, /runPhotoSession\(\s*videoRef\.current,\s*effectivePhotoCount,?\s*\)/);
+  assert.match(app, /effectivePhotoCount/);
+  assert.match(app, /photoCount=\{effectivePhotoCount\}/);
+  assert.match(app, /lockPhotoCount=\{selectedFrame\.isCustom\}/);
   assert.match(photoboothPage, /PHOTO_COUNTS\.map/);
-  assert.match(photoboothPage, /const photoCountLocked = busy \|\| shots\.length > 0/);
+  assert.match(photoboothPage, /const photoCountLocked = lockPhotoCount \|\| busy \|\| shots\.length > 0/);
+  assert.match(photoboothPage, /lockPhotoCount = false/);
   assert.match(photoboothPage, /Array\.from\(\{ length: photoCount \}/);
   assert.match(customizationPage, /<GlobalFilterControls/);
   assert.ok(customizationPage.indexOf("<GlobalFilterControls") < customizationPage.indexOf("<FramePaperSettings"));
@@ -427,7 +432,7 @@ test("two-page workflow keeps soundtrack shared and places capture and customiza
   assert.equal(fs.existsSync(path.join(root, "src/lib/studioHistory.js")), false);
   assert.equal(fs.existsSync(path.join(root, "tests/phase4c.test.js")), false);
   assert.doesNotMatch(app, /CaptureResultDialog|captureResultDialog/);
-  assert.doesNotMatch(app + photoboothPage + customizationPage, /CustomFrameStudio|customFrame|Custom Frame|Change Template/i);
+  assert.doesNotMatch(app + photoboothPage + customizationPage, /CustomFrameStudio|Change Template/i);
   for (const removedFile of ["src/components/CustomFrameStudio.jsx", "src/lib/customFrame.js"]) assert.equal(fs.existsSync(path.join(root, removedFile)), false, removedFile);
 });
 

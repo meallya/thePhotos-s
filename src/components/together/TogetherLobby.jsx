@@ -15,7 +15,10 @@ export default function TogetherLobby({
 
   const submitCreate = (event) => {
     event.preventDefault();
-    void onCreateRoom({ name: hostName || "Partner A", photoCount });
+    void onCreateRoom({
+      name: hostName || "Partner A",
+      photoCount,
+    });
   };
 
   const submitJoin = (event) => {
@@ -34,7 +37,7 @@ export default function TogetherLobby({
           <em>One little keepsake.</em>
         </h1>
         <p className="together-lead">
-          Create a private two-person booth room, share your live camera &amp; optional voice/video call,
+          Create a private two-person booth room, share your live camera & optional voice/video call,
           and capture synchronized couple moments together from anywhere.
         </p>
         <div className="together-privacy-pills">
@@ -76,6 +79,7 @@ export default function TogetherLobby({
                 </option>
               ))}
             </select>
+            <p className="together-frame-note">Frame dipilih setelah sesi foto.</p>
           </label>
           <button type="submit" className="primary-button" disabled={busy}>
             <HeartHandshake size={16} />

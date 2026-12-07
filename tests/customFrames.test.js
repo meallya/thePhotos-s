@@ -96,14 +96,143 @@ test("My Frames has an empty state and leaves all built-in frames intact", () =>
   assert.deepEqual(customFrameRegistry, [
     {
       id: "1",
-      name: "Jeans Frame",
+      name: "Starry Denim",
       pngPath: "/frames/custom/1.png",
       category: "My Frames",
+      naturalWidth: 408,
+      naturalHeight: 612,
+      slotSpace: "png",
       slots: [
-        { x: 5, y: 26, width: 610, height: 81 },
-        { x: 8, y: 484, width: 608, height: 66 },
-        { x: 8, y: 936, width: 608, height: 60 },
-        { x: 8, y: 1345, width: 608, height: 366 },
+        { x: 132, y: 39, width: 146, height: 132 },
+        { x: 132, y: 192, width: 145, height: 131 },
+        { x: 132, y: 343, width: 146, height: 129 },
+      ],
+    },
+    {
+      id: "2",
+      name: "Retro Polaroid",
+      pngPath: "/frames/custom/2.png",
+      category: "My Frames",
+      naturalWidth: 714,
+      naturalHeight: 1280,
+      slotSpace: "png",
+      slots: [
+        { x: 226, y: 337, width: 287, height: 224 },
+        { x: 225, y: 579, width: 287, height: 224 },
+        { x: 225, y: 822, width: 287, height: 224 },
+      ],
+    },
+    {
+      id: "3",
+      name: "Berry Memories",
+      pngPath: "/frames/custom/3.png",
+      category: "My Frames",
+      naturalWidth: 735,
+      naturalHeight: 919,
+      slotSpace: "png",
+      slots: [
+        { x: 252, y: 108, width: 223, height: 198 },
+        { x: 252, y: 334, width: 223, height: 199 },
+        { x: 252, y: 560, width: 223, height: 199 },
+      ],
+    },
+    {
+      id: "4",
+      name: "Love is Blooming",
+      pngPath: "/frames/custom/4.png",
+      category: "My Frames",
+      naturalWidth: 720,
+      naturalHeight: 1280,
+      slotSpace: "png",
+      slots: [
+        { x: 203, y: 232, width: 314, height: 235 },
+        { x: 202, y: 489, width: 314, height: 236 },
+        { x: 200, y: 746, width: 314, height: 236 },
+      ],
+    },
+    {
+      id: "5",
+      name: "Crimson Ticket",
+      pngPath: "/frames/custom/5.png",
+      category: "My Frames",
+      naturalWidth: 1686,
+      naturalHeight: 2528,
+      slotSpace: "png",
+      slots: [
+        { x: 515, y: 659, width: 674, height: 402 },
+        { x: 522, y: 1103, width: 668, height: 399 },
+        { x: 530, y: 1551, width: 661, height: 392 },
+      ],
+    },
+    {
+      id: "6",
+      name: "Kawaii Peek",
+      pngPath: "/frames/custom/6.png",
+      category: "My Frames",
+      naturalWidth: 893,
+      naturalHeight: 1280,
+      slotSpace: "png",
+      slots: [
+        { x: 272, y: 68, width: 350, height: 292 },
+        { x: 265, y: 397, width: 365, height: 303 },
+        { x: 265, y: 732, width: 364, height: 304 },
+      ],
+    },
+    {
+      id: "7",
+      name: "Girls Scrapbook",
+      pngPath: "/frames/custom/7.png",
+      category: "My Frames",
+      naturalWidth: 720,
+      naturalHeight: 1280,
+      slotSpace: "png",
+      slots: [
+        { x: 175, y: 86, width: 362, height: 281 },
+        { x: 176, y: 390, width: 362, height: 282 },
+        { x: 176, y: 697, width: 363, height: 283 },
+      ],
+    },
+    {
+      id: "8",
+      name: "Classical Music",
+      pngPath: "/frames/custom/8.png",
+      category: "My Frames",
+      naturalWidth: 720,
+      naturalHeight: 1280,
+      slotSpace: "png",
+      slots: [
+        { x: 237, y: 317, width: 263, height: 200 },
+        { x: 236, y: 552, width: 264, height: 201 },
+        { x: 234, y: 789, width: 265, height: 200 },
+      ],
+    },
+    {
+      id: "9",
+      name: "Retro Postcard",
+      pngPath: "/frames/custom/9.png",
+      category: "My Frames",
+      naturalWidth: 720,
+      naturalHeight: 1280,
+      slotSpace: "png",
+      slots: [
+        { x: 203, y: 103, width: 328, height: 254 },
+        { x: 200, y: 378, width: 330, height: 253 },
+        { x: 201, y: 654, width: 328, height: 250 },
+      ],
+    },
+    {
+      id: "10",
+      name: "it Girl TIMES",
+      pngPath: "/frames/custom/10.png",
+      category: "My Frames",
+      naturalWidth: 1600,
+      naturalHeight: 2686,
+      slotSpace: "png",
+      slots: [
+        { x: 446, y: 148, width: 669, height: 446 },
+        { x: 447, y: 661, width: 670, height: 441 },
+        { x: 448, y: 1170, width: 670, height: 441 },
+        { x: 448, y: 1677, width: 671, height: 445 },
       ],
     },
   ]);
@@ -114,7 +243,16 @@ test("My Frames has an empty state and leaves all built-in frames intact", () =>
     "Cherry club",
     "Blue hour",
     "Butter note",
-    "Jeans Frame",
+    "Starry Denim",
+    "Retro Polaroid",
+    "Berry Memories",
+    "Love is Blooming",
+    "Crimson Ticket",
+    "Kawaii Peek",
+    "Girls Scrapbook",
+    "Classical Music",
+    "Retro Postcard",
+    "it Girl TIMES",
   ]);
   assert.match(picker, /MY FRAMES/);
   assert.match(picker, /Your frames are coming soon!/);
@@ -150,10 +288,8 @@ test("custom PNG frame uses frame-specific slots for Solo photostrip", async () 
 
     assert.equal(rendered.blob.type, "image/png");
     const draws = mock.contexts.at(-1).calls.filter((call) => call.type === "drawImage");
-    // Photos are drawn into custom slots, frame is drawn as background
     const photoDraws = draws.filter((d) => d.source.startsWith("solo-photo"));
     assert.equal(photoDraws.length, 2);
-    // Frame background draw (processed custom frame) - source will be data URL
     const frameDraws = draws.filter((d) => d.source.startsWith("data:image/png"));
     assert.equal(frameDraws.length, 1);
   } finally {

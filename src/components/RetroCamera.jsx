@@ -25,6 +25,7 @@ export default function RetroCamera({
   cameraFlipDisabled = false,
   flashDisabled = false,
   mirrorDisabled = false,
+  customFrameRatio = null,
 }) {
   const latestPhoto = shots.at(-1) ?? null;
   const [briefPreview, setBriefPreview] = useState(null);
@@ -71,6 +72,14 @@ export default function RetroCamera({
           }
           style={{ filter: filterStyle }}
         />
+        {customFrameRatio && cameraOn && !capturedPreview && (
+          <div className="frame-crop-guide" style={{ aspectRatio: customFrameRatio }} aria-hidden="true">
+            <div className="frame-crop-guide-corner top-left" />
+            <div className="frame-crop-guide-corner top-right" />
+            <div className="frame-crop-guide-corner bottom-left" />
+            <div className="frame-crop-guide-corner bottom-right" />
+          </div>
+        )}
         {capturedPreview && (
           <img
             className="retro-camera-captured"

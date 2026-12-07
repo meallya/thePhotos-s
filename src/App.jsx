@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Heart } from "lucide-react";
 import DevelopingOverlay from "./components/DevelopingOverlay.jsx";
+import FrameSelectionPage from "./components/FrameSelectionPage.jsx";
 import PhotoCustomizationPage from "./components/PhotoCustomizationPage.jsx";
 import PhotoboothHero from "./components/PhotoboothHero.jsx";
 import PhotoboothPage from "./components/PhotoboothPage.jsx";
@@ -19,6 +20,8 @@ import {
   normalizeGlobalFilter,
   renderPhotoStrip,
   shotCount,
+  resolveFrameSlots,
+  computeMedianSlotRatio,
 } from "./lib/photobooth.js";
 import {
   isTutorialComplete,
@@ -30,8 +33,8 @@ export default function App() {
   const {
     videoRef,
     cameraOn,
-    cameraError,
     cameraOpening,
+    cameraError,
     facingMode,
     torchSupported,
     torchActive,
@@ -50,7 +53,8 @@ export default function App() {
       return "solo";
     }
   });
-  const [page, setPage] = useState("photobooth");
+  const [soloStep, setSoloStep] = useState("choose-frame");
+  const [selectedFrame, setSelectedFrame] = useState(frames[0]);
   const [tutorialOpen, setTutorialOpen] = useState(() => {
     try {
       return !isTutorialComplete(window.localStorage);
@@ -63,6 +67,7 @@ export default function App() {
     }
   });
   const [selectedPhotoCount, setSelectedPhotoCount] = useState(shotCount);
+const [frameError, setFrameError] = useState("");
   const [retakeTargetId, setRetakeTargetId] = useState(null);
   const retakeTargetRef = useRef(null);
   const retakeCameraRequestRef = useRef(false);
@@ -77,6 +82,16 @@ export default function App() {
   const [caption, setCaption] = useState("a little piece of today");
   const [stripConfig, setStripConfig] = useState({ ...DEFAULT_STRIP_CONFIG });
   const [selectedPhotoId, setSelectedPhotoId] = useState("");
+
+  const effectivePhotoCount = (() => {
+    const slots = resolveFrameSlots({
+      frame: frame,
+      config: stripConfig,
+      photoCount: selectedPhotoCount,
+      captionLineCount: 1,
+    });
+    return slots.length > 0 ? slots.length : selectedPhotoCount;
+  })();
 
   const finishTutorial = useCallback(() => {
     try {
@@ -135,6 +150,7 @@ export default function App() {
   const [exportedFileName, setExportedFileName] = useState("");
   const [exportedPreviewUrl, setExportedPreviewUrl] = useState("");
   const [stripError, setStripError] = useState("");
+  const [stripWarning, setStripWarning] = useState("");
   const stripRequestRef = useRef(0);
   const stripObjectUrlsRef = useRef(new Set());
 
@@ -154,6 +170,7 @@ export default function App() {
     setStripUrl("");
     setStripLoading(false);
     setStripError("");
+    setStripWarning("");
     setExportedBlob(null);
     setExportedFileName("");
   }, []);
@@ -183,6 +200,9 @@ export default function App() {
       const url = URL.createObjectURL(result.blob);
       stripObjectUrlsRef.current.add(url);
       setStripUrl(url);
+      if (result.warning) {
+        setStripWarning(result.warning);
+      }
       return url;
     } catch (error) {
       if (requestId === stripRequestRef.current) {
@@ -226,7 +246,7 @@ export default function App() {
   }, [cameraOn, taking, retakeTargetId, cancelRetake, cancelSession]);
 
   useEffect(() => {
-    if (page !== "photobooth" || !retakeTargetId) return;
+    if (mode !== "solo" || soloStep !== "capture" || !retakeTargetId) return;
 
     if (cameraOn) {
       retakeCameraRequestRef.current = false;
@@ -240,7 +260,7 @@ export default function App() {
         setRetakeTargetId(null);
         invalidateStrip();
         stopCamera();
-        setPage("customize");
+        setSoloStep("edit");
       });
       return;
     }
@@ -249,7 +269,7 @@ export default function App() {
     retakeCameraRequestRef.current = false;
     void startCamera();
   }, [
-    page,
+    soloStep,
     retakeTargetId,
     cameraOn,
     cameraOpening,
@@ -261,6 +281,31 @@ export default function App() {
 
   const updateFrame = (nextFrame) => {
     setFrame(nextFrame);
+    setFramePaper((current) =>
+      normalizeFramePaper({ ...current, paperColor: "palette" }),
+    );
+    invalidateStrip();
+  };
+
+  const handleFrameSelect = (nextFrame) => {
+    setFrameError("");
+    if (nextFrame.isCustom) {
+      const slots = nextFrame.slots || [];
+      if (slots.length === 0 || slots.length > 8) {
+        setFrameError(
+          slots.length === 0
+            ? "This frame has no photo slots."
+            : `This frame has ${slots.length} photo slots. Maximum is 8.`,
+        );
+        return;
+      }
+      const enrichedFrame = { ...nextFrame, slots };
+      setSelectedFrame(enrichedFrame);
+      setFrame(enrichedFrame);
+    } else {
+      setSelectedFrame(nextFrame);
+      setFrame(nextFrame);
+    }
     setFramePaper((current) =>
       normalizeFramePaper({ ...current, paperColor: "palette" }),
     );
@@ -320,11 +365,11 @@ export default function App() {
     invalidateStrip();
     const completed = await runPhotoSession(
       videoRef.current,
-      selectedPhotoCount,
+      effectivePhotoCount,
     );
     if (completed) {
       stopCamera();
-      setPage("customize");
+      setSoloStep("edit");
     }
   };
 
@@ -339,7 +384,7 @@ export default function App() {
     retakeTargetRef.current = photoId;
     retakeCameraRequestRef.current = true;
     setRetakeTargetId(photoId);
-    setPage("photobooth");
+    setSoloStep("capture");
   };
 
   const handleCancelRetake = () => {
@@ -349,7 +394,7 @@ export default function App() {
     retakeTargetRef.current = null;
     setRetakeTargetId(null);
     stopCamera();
-    setPage("customize");
+    setSoloStep("edit");
   };
 
   const handleNewSession = () => {
@@ -361,7 +406,15 @@ export default function App() {
     setRetakeTargetId(null);
     resetSession();
     invalidateStrip();
-    setPage("photobooth");
+    setSoloStep("choose-frame");
+    setSelectedFrame(frames[0]);
+    setFrame(frames[0]);
+    setFramePaper({ ...DEFAULT_FRAME_PAPER });
+    setGlobalFilter({ ...DEFAULT_GLOBAL_FILTER });
+    setCaption("a little piece of today");
+    setStripConfig({ ...DEFAULT_STRIP_CONFIG });
+    setSelectedPhotoCount(shotCount);
+    setFrameError("");
   };
 
   const downloadBlob = (blob, fileName) => {
@@ -411,6 +464,9 @@ export default function App() {
       handleStopCamera();
     }
     setMode(nextMode);
+    if (nextMode === "solo") {
+      setSoloStep("choose-frame");
+    }
   };
 
   const retakeIndex = retakeTargetId
@@ -463,18 +519,23 @@ export default function App() {
         returnFocusRef={tutorialTriggerRef}
       />
 
-      {mode === "solo" && page === "photobooth" && <PhotoboothHero />}
+      {mode === "solo" && soloStep === "choose-frame" && (
+        <FrameSelectionPage
+          selectedFrame={selectedFrame}
+          onFrameChange={handleFrameSelect}
+          onContinue={() => setSoloStep("capture")}
+          layout={stripConfig.layout}
+          photoCount={selectedPhotoCount}
+          frameError={frameError}
+        />
+      )}
 
-      <div
-        key="shared-soundtrack"
-        hidden={mode !== "solo"}
-        className={
-          "shared-soundtrack" +
-          (page === "photobooth" ? " is-studio-split" : " is-customizing")
-        }
-      >
-        <SoundtrackPanel />
-        {mode === "solo" && page === "photobooth" && (
+      {mode === "solo" && soloStep === "capture" && (
+        <div
+          key="shared-soundtrack-capture"
+          className="shared-soundtrack is-studio-split"
+        >
+          <SoundtrackPanel />
           <PhotoboothPage
             videoRef={videoRef}
             cameraOn={cameraOn}
@@ -492,7 +553,9 @@ export default function App() {
             screenFlash={screenFlash}
             shutter={shutter}
             shots={shots}
-            photoCount={selectedPhotoCount}
+            photoCount={effectivePhotoCount}
+            lockPhotoCount={selectedFrame.isCustom}
+            customFrameRatio={selectedFrame.isCustom ? selectedFrame.slots ? computeMedianSlotRatio(selectedFrame.slots) : null : null}
             onPhotoCountChange={setSelectedPhotoCount}
             sessionError={sessionError}
             filterStyle="none"
@@ -503,45 +566,56 @@ export default function App() {
             onToggleMirror={() => setMirrored((current) => !current)}
             onStopCamera={handleStopCamera}
             onCancelRetake={handleCancelRetake}
-            onCustomize={() => setPage("customize")}
+            onCustomize={() => setSoloStep("edit")}
             onNewSession={handleNewSession}
             showResult={showResult}
           />
-        )}
-      </div>
+        </div>
+      )}
 
-      {mode === "solo" && page === "customize" && (
-        <PhotoCustomizationPage
-          shots={shots}
-          frame={frame}
-          frames={frames}
-          framePaper={framePaper}
-          caption={caption}
-          stripConfig={stripConfig}
-          stripUrl={stripUrl}
-          exportedPreviewUrl={exportedPreviewUrl}
-          stripLoading={stripLoading}
-          stripError={stripError}
-          exporting={exporting}
-          exportReady={Boolean(exportedBlob)}
-          filter={filter}
-          globalFilter={globalFilter}
-          selectedPhotoId={selectedPhotoId}
-          onBack={() => setPage("photobooth")}
-          onNewSession={handleNewSession}
-          onRetake={handleRetake}
-          onFrameChange={updateFrame}
-          onFramePaperChange={updateFramePaper}
-          onFramePaperReset={resetFramePaper}
-          onCaptionChange={updateCaption}
-          onStripConfigChange={updateStripConfiguration}
-          onFilterChange={updateGlobalFilter}
-          onPhotoSelect={setSelectedPhotoId}
-          onPhotoEdit={updatePhotoEdit}
-          onPhotoReset={handleResetShotEdits}
-          onRetryPreview={makeStrip}
-          onExport={saveStrip}
-        />
+      {mode === "solo" && soloStep === "edit" && (
+        <>
+          <div
+            key="shared-soundtrack-edit"
+            className="shared-soundtrack is-customizing"
+          >
+            <SoundtrackPanel hideSectionKicker={soloStep === "edit"} />
+          </div>
+          <div key="photo-customization-edit">
+            <PhotoCustomizationPage
+              shots={shots}
+              frame={frame}
+              frames={frames}
+              framePaper={framePaper}
+              caption={caption}
+              stripConfig={stripConfig}
+              stripUrl={stripUrl}
+              exportedPreviewUrl={exportedPreviewUrl}
+              stripLoading={stripLoading}
+              stripError={stripError}
+              stripWarning={stripWarning}
+              exporting={exporting}
+              exportReady={Boolean(exportedBlob)}
+              filter={filter}
+              globalFilter={globalFilter}
+              selectedPhotoId={selectedPhotoId}
+              onBack={() => setSoloStep("capture")}
+              onNewSession={handleNewSession}
+              onRetake={handleRetake}
+              onFrameChange={updateFrame}
+              onFramePaperChange={updateFramePaper}
+              onFramePaperReset={resetFramePaper}
+              onCaptionChange={updateCaption}
+              onStripConfigChange={updateStripConfiguration}
+              onFilterChange={updateGlobalFilter}
+              onPhotoSelect={setSelectedPhotoId}
+              onPhotoEdit={updatePhotoEdit}
+              onPhotoReset={handleResetShotEdits}
+              onRetryPreview={makeStrip}
+              onExport={saveStrip}
+            />
+          </div>
+        </>
       )}
 
       {mode === "together" && (

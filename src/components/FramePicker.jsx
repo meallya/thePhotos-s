@@ -1,12 +1,14 @@
 import { useState } from "react";
 
-function FrameOption({ frame, selected, onSelect }) {
+function FrameOption({ frame, selected, onSelect, disabled, note }) {
+  const optionDisabled = disabled || note;
   return (
     <button
       type="button"
       aria-pressed={selected}
-      onClick={() => onSelect(frame)}
-      className={"frame-option " + (selected ? "selected" : "")}
+      onClick={optionDisabled ? undefined : () => onSelect(frame)}
+      disabled={optionDisabled}
+      className={"frame-option " + (selected ? "selected" : "") + (optionDisabled ? " disabled" : "")}
       style={{ "--swatch": frame.bg, "--ink": frame.ink }}
     >
       {frame.isCustom ? (
@@ -17,6 +19,10 @@ function FrameOption({ frame, selected, onSelect }) {
         <span className="swatch" aria-hidden="true" />
       )}
       <span>{frame.name}</span>
+      {frame.isCustom && frame.slots && frame.slots.length > 0 && (
+        <span className="frame-photo-count">{frame.slots.length} photos</span>
+      )}
+      {note && <span className="frame-note">{note}</span>}
       {selected && (
         <span className="frame-selected-mark" aria-hidden="true">
           ✓
@@ -26,7 +32,15 @@ function FrameOption({ frame, selected, onSelect }) {
   );
 }
 
-export default function FramePicker({ frames, selectedFrame, onChange, label }) {
+export default function FramePicker({
+  frames,
+  selectedFrame,
+  onChange,
+  label,
+  disabled = false,
+  frameDisabled = () => false,
+  frameNote = () => null,
+}) {
   const [category, setCategory] = useState("classic");
   const classicFrames = frames.filter((frame) => !frame.isCustom);
   const customFrames = frames.filter((frame) => frame.isCustom);
@@ -71,6 +85,9 @@ export default function FramePicker({ frames, selectedFrame, onChange, label }) 
               frame={frame}
               selected={selectedFrame.id === frame.id}
               onSelect={onChange}
+              disabled={disabled}
+              frameDisabled={frameDisabled(frame)}
+              frameNote={frameNote(frame)}
             />
           ))}
         </div>

@@ -70,6 +70,42 @@
   opacity: 1;
 }
 
+.frame-crop-guide {
+  position: absolute;
+  z-index: 2;
+  inset: 50%;
+  transform: translate(-50%, -50%);
+  max-width: 100%;
+  max-height: 100%;
+  border: 2px solid #f8efe3;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+
+.frame-crop-guide::before {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background: rgba(23, 20, 22, .55);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: destination-out;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+.frame-crop-guide-corner {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border: 2px solid #f8efe3;
+  box-sizing: border-box;
+}
+
+.frame-crop-guide-corner.top-left { top: -2px; left: -2px; border-right: none; border-bottom: none; }
+.frame-crop-guide-corner.top-right { top: -2px; right: -2px; border-left: none; border-bottom: none; }
+.frame-crop-guide-corner.bottom-left { bottom: -2px; left: -2px; border-right: none; border-top: none; }
+.frame-crop-guide-corner.bottom-right { bottom: -2px; right: -2px; border-left: none; border-top: none; }
+
 .retro-camera-captured {
   object-fit: contain;
   background: #171416;

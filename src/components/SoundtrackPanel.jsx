@@ -10,7 +10,7 @@ function formatTime(seconds) {
   return minutes + ":" + remainder;
 }
 
-export default function SoundtrackPanel() {
+export default function SoundtrackPanel({ hideSectionKicker = false } = {}) {
   const audioRef = useRef(null);
   const loadedTrackIndexRef = useRef(null);
   const [trackIndex, setTrackIndex] = useState(0);
@@ -49,6 +49,13 @@ export default function SoundtrackPanel() {
     },
     [],
   );
+
+  useEffect(() => {
+    if (hideSectionKicker) {
+      audioRef.current?.pause();
+      setIsPlaying(false);
+    }
+  }, [hideSectionKicker]);
 
   const loadTrack = (index) => {
     const audio = audioRef.current;
@@ -117,7 +124,9 @@ export default function SoundtrackPanel() {
     <section className="soundtrack-panel" aria-labelledby="soundtrack-title">
       <div className="soundtrack-heading">
         <div>
-          <div className="section-kicker">01 / SOUNDTRACK</div>
+          {!hideSectionKicker && (
+            <div className="section-kicker">01 / SOUNDTRACK</div>
+          )}
           <h2 id="soundtrack-title" className="panel-title">
             Set the mood<span>♪</span>
           </h2>
