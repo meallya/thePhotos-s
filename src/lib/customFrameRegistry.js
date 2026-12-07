@@ -135,7 +135,7 @@ export const customFrameRegistry = Object.freeze([
   },
   {
     id: "10",
-    name: "it Girl TIMES",
+    name: "it Girl Times",
     pngPath: "/frames/custom/10.png",
     category: "My Frames",
     naturalWidth: 1600,

@@ -138,7 +138,7 @@ function FramePreview({
   return (
     <button
       type="button"
-      className={"frame-selection-card " + (selected ? "selected" : "") + (compatible ? "" : " incompatible")}
+      className={"frame-selection-card " + (selected ? "selected" : "")}
       onClick={handleClick}
       aria-pressed={selected}
       disabled={loading || !compatible}
@@ -152,11 +152,6 @@ function FramePreview({
           orientation={layout}
         />
         {error && <div className="frame-preview-error" role="alert">{error}</div>}
-        {!compatible && (
-          <div className="frame-incompatible-overlay" aria-hidden="true">
-            <span>Tidak cocok untuk {photoCount} foto</span>
-          </div>
-        )}
       </div>
       <div className="frame-info">
         <span className="frame-name">{frame.name}</span>
@@ -179,7 +174,7 @@ export default function FrameSelectionPage({
   onFrameChange,
   onContinue,
   layout = "vertical",
-  photoCount = 3,
+  photoCount = 4,
   frameError = "",
 }) {
   const builtInFrames = frames.filter((frame) => !frame.isCustom);
@@ -190,12 +185,16 @@ export default function FrameSelectionPage({
   const isFrameCompatible = (frame) => {
     if (!frame.isCustom) return true;
     if (!frame.slots || !frame.slots.length) return false;
-    return frame.slots.length === photoCount;
+    return frame.slots.length >= 1 && frame.slots.length <= 8;
   };
 
   const handleIncompatibleClick = (frame) => {
     const slotCount = frame.slots?.length || 0;
-    setNotification(`Frame ini tidak dapat dipilih karena dirancang untuk ${slotCount} foto, sedangkan sesi photobooth saat ini menggunakan ${photoCount} foto.`);
+    if (slotCount === 0) {
+      setNotification("Frame ini tidak dapat dipilih karena tidak memiliki slot foto.");
+    } else {
+      setNotification(`Frame ini tidak dapat dipilih karena memiliki ${slotCount} slot foto (maksimal 8).`);
+    }
     setTimeout(() => setNotification(""), 5000);
   };
 
