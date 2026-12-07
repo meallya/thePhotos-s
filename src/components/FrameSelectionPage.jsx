@@ -134,7 +134,7 @@ function FramePreview({
       disabled={loading}
     >
       <div className="frame-preview-wrapper">
-        <canvas ref={canvasRef} style={{ position: "absolute", opacity: 0, pointerEvents: "none" }} />
+        <canvas ref={canvasRef} style={{ position: "absolute", width: 0, height: 0, opacity: 0, pointerEvents: "none" }} aria-hidden="true" />
         <PhotoStripPreview
           src={previewUrl}
           loading={loading}
