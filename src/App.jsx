@@ -66,7 +66,7 @@ export default function App() {
       return true;
     }
   });
-  const [selectedPhotoCount, setSelectedPhotoCount] = useState(shotCount);
+  const [selectedPhotoCount, setSelectedPhotoCount] = useState(3);
 const [frameError, setFrameError] = useState("");
   const [retakeTargetId, setRetakeTargetId] = useState(null);
   const retakeTargetRef = useRef(null);

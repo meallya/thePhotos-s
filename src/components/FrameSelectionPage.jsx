@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { frames, DEFAULT_STRIP_CONFIG, resolveFrameSlots, calculateExportDimensions, loadCustomFrame, drawFrameOverlay } from "../lib/photobooth.js";
 import PhotoStripPreview from "./PhotoStripPreview.jsx";
 
@@ -8,6 +8,8 @@ function FramePreview({
   onSelect,
   layout = "vertical",
   photoCount = 4,
+  compatible = true,
+  onIncompatibleClick,
 }) {
   const [previewUrl, setPreviewUrl] = useState("");
   const [loading, setLoading] = useState(true);
@@ -125,13 +127,22 @@ function FramePreview({
     };
   }, [frame, layout, photoCount, selected]);
 
+  const handleClick = useCallback(() => {
+    if (!compatible && onIncompatibleClick) {
+      onIncompatibleClick(frame);
+      return;
+    }
+    onSelect(frame);
+  }, [compatible, onIncompatibleClick, onSelect, frame]);
+
   return (
     <button
       type="button"
-      className={"frame-selection-card " + (selected ? "selected" : "")}
-      onClick={() => onSelect(frame)}
+      className={"frame-selection-card " + (selected ? "selected" : "") + (compatible ? "" : " incompatible")}
+      onClick={handleClick}
       aria-pressed={selected}
-      disabled={loading}
+      disabled={loading || !compatible}
+      aria-disabled={!compatible}
     >
       <div className="frame-preview-wrapper">
         <canvas ref={canvasRef} style={{ position: "absolute", width: 0, height: 0, opacity: 0, pointerEvents: "none" }} aria-hidden="true" />
@@ -141,10 +152,18 @@ function FramePreview({
           orientation={layout}
         />
         {error && <div className="frame-preview-error" role="alert">{error}</div>}
+        {!compatible && (
+          <div className="frame-incompatible-overlay" aria-hidden="true">
+            <span>Tidak cocok untuk {photoCount} foto</span>
+          </div>
+        )}
       </div>
       <div className="frame-info">
         <span className="frame-name">{frame.name}</span>
         {frame.isCustom && <span className="frame-category-badge">MY FRAMES</span>}
+        {frame.isCustom && frame.slots && frame.slots.length > 0 && (
+          <span className="frame-photo-count">{frame.slots.length} photos</span>
+        )}
       </div>
       {selected && (
         <span className="frame-selected-indicator" aria-hidden="true">
@@ -160,12 +179,25 @@ export default function FrameSelectionPage({
   onFrameChange,
   onContinue,
   layout = "vertical",
-  photoCount = 4,
+  photoCount = 3,
   frameError = "",
 }) {
   const builtInFrames = frames.filter((frame) => !frame.isCustom);
   const customFrames = frames.filter((frame) => frame.isCustom);
   const [category, setCategory] = useState("classic");
+  const [notification, setNotification] = useState("");
+
+  const isFrameCompatible = (frame) => {
+    if (!frame.isCustom) return true;
+    if (!frame.slots || !frame.slots.length) return false;
+    return frame.slots.length === photoCount;
+  };
+
+  const handleIncompatibleClick = (frame) => {
+    const slotCount = frame.slots?.length || 0;
+    setNotification(`Frame ini tidak dapat dipilih karena dirancang untuk ${slotCount} foto, sedangkan sesi photobooth saat ini menggunakan ${photoCount} foto.`);
+    setTimeout(() => setNotification(""), 5000);
+  };
 
   return (
     <section className="frame-selection-page" aria-labelledby="frame-selection-title">
@@ -206,21 +238,27 @@ export default function FrameSelectionPage({
               onSelect={onFrameChange}
               layout={layout}
               photoCount={photoCount}
+              compatible={true}
             />
           ))}
         </div>
       ) : customFrames.length ? (
         <div className="frame-selection-grid" role="group" aria-label="My custom frames">
-          {customFrames.map((frame) => (
-            <FramePreview
-              key={frame.id}
-              frame={frame}
-              selected={selectedFrame?.id === frame.id}
-              onSelect={onFrameChange}
-              layout={layout}
-              photoCount={photoCount}
-            />
-          ))}
+          {customFrames.map((frame) => {
+            const compatible = isFrameCompatible(frame);
+            return (
+              <FramePreview
+                key={frame.id}
+                frame={frame}
+                selected={selectedFrame?.id === frame.id}
+                onSelect={onFrameChange}
+                layout={layout}
+                photoCount={photoCount}
+                compatible={compatible}
+                onIncompatibleClick={handleIncompatibleClick}
+              />
+            );
+          })}
         </div>
       ) : (
         <div className="my-frames-empty-state">
@@ -237,6 +275,12 @@ export default function FrameSelectionPage({
       {frameError && (
         <div className="frame-selection-error" role="alert">
           <p className="error-message">{frameError}</p>
+        </div>
+      )}
+
+      {notification && (
+        <div className="frame-selection-notification" role="alert">
+          <p className="notification-message">{notification}</p>
         </div>
       )}
 

@@ -377,7 +377,7 @@ test("three-step solo workflow keeps soundtrack shared and places capture and cu
   assert.doesNotMatch(photoboothPage, /filter-stage|Choose your look/);
   assert.match(app, /filterStyle="none"/);
   assert.match(photoboothPage, /onCameraAction/);
-  assert.match(app, /useState\(shotCount\)/);
+  assert.match(app, /useState\(3\)/);
   assert.match(app, /runPhotoSession\(\s*videoRef\.current,\s*effectivePhotoCount,?\s*\)/);
   assert.match(app, /effectivePhotoCount/);
   assert.match(app, /photoCount=\{effectivePhotoCount\}/);
